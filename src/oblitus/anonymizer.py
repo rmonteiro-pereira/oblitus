@@ -10,6 +10,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 import polars as pl
+from pydantic import ValidationError
 
 from oblitus.anonymity_enforcement import enforce_plan_targets
 from oblitus.chunked_apply import (
@@ -48,6 +49,7 @@ from oblitus.evaluation import (
     compare_tables,
 )
 from oblitus.evaluation.aligned_sample import align_sample
+from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.joined_tables import joined_table_problems
 from oblitus.plan import AnonymizationPlan, ColumnAction, Fidelity, Protection
 from oblitus.proposal import propose_plan
@@ -59,6 +61,7 @@ from oblitus.protection import (
 )
 from oblitus.release_summary import describe_result
 from oblitus.row_order import shuffle_rows
+from oblitus.statement_totals import release_statement
 from oblitus.surrogates import SurrogateFactory
 from oblitus.synthesis import (
     Challenge,
@@ -236,7 +239,7 @@ class Anonymizer:
         context = self._context(throwaway_key=_is_anonymization(plan), vault=vault)
 
         def release_chunk(chunk: pl.DataFrame) -> ReleasedChunk:
-            _table, original, released = self._release_columns(chunk, plan, context)
+            _table, original, released, _statement = self._release_columns(chunk, plan, context)
             return collect(original), collect(released)
 
         return apply_in_chunks(
@@ -275,11 +278,16 @@ class Anonymizer:
         for name, frame in frames.items():
             plan = plans[name]
             context = anonymizing if _is_anonymization(plan) else pseudonymizing
-            results[name] = self._apply_validated(frame, plan, context)
+            results[name] = self._apply_validated(frame, plan, context, statement_scope=name)
         return _with_join_problems(results, plans)
 
     def _apply_validated(
-        self, frame: Any, plan: AnonymizationPlan, context: TechniqueContext
+        self,
+        frame: Any,
+        plan: AnonymizationPlan,
+        context: TechniqueContext,
+        *,
+        statement_scope: str = "",
     ) -> AnonymizationResult:
         engine = engine_of(frame)
         if engine.is_lazy and plan.row_key is None:
@@ -287,7 +295,9 @@ class Anonymizer:
                 "a DuckDB or Spark table needs the plan's row_key: "
                 "name a column that identifies each row"
             )
-        table, original, released = self._release_columns(frame, plan, context)
+        table, original, released, statement = self._release_columns(
+            frame, plan, context, statement_scope=statement_scope
+        )
 
         enforcement = enforce_plan_targets(released, plan)
         released = enforcement.data
@@ -301,20 +311,32 @@ class Anonymizer:
             suppressed_cells=enforcement.suppressed_cells,
             privacy_before=self._privacy(original, plan),
             privacy_after=privacy_after,
-            utility=compare_tables(sample.original, sample.released),
+            utility=replace(
+                compare_tables(sample.original, sample.released), statement_totals=statement
+            ),
             protection=assess_protection(
                 plan, self._techniques, privacy_after, sample, released_table
             ),
         )
 
     def _release_columns(
-        self, frame: Any, plan: AnonymizationPlan, context: TechniqueContext
-    ) -> tuple[Table, WorkingFrame, WorkingFrame]:
+        self,
+        frame: Any,
+        plan: AnonymizationPlan,
+        context: TechniqueContext,
+        *,
+        statement_scope: str = "",
+    ) -> tuple[Table, WorkingFrame, WorkingFrame, StatementUtility | None]:
         """Run the plan's column actions: the table, its original rows and its released rows."""
         table = _table_for(frame, plan)
         original = table.original_frame()
+        statement = None
+        if plan.statement_totals is not None:
+            statement = release_statement(
+                table, plan.statement_totals, context, scope=statement_scope
+            )
         self._run_actions(table, plan, context)
-        return table, original, table.released_frame()
+        return table, original, table.released_frame(), statement
 
     def reveal(
         self, frame: Any, plan: AnonymizationPlan, *, vault: TokenVault | None = None
@@ -340,6 +362,7 @@ class Anonymizer:
 
     def validate(self, frame: Any, plan: AnonymizationPlan) -> None:
         """Raise PlanError when a plan cannot run on this table."""
+        _check_plan_invariants(plan)
         columns = column_names(frame)
         problems = [
             problem
@@ -543,7 +566,7 @@ class Anonymizer:
         )
 
     def _privacy(self, frame: Any, plan: AnonymizationPlan) -> PrivacyReport:
-        return assess_privacy(
+        privacy = assess_privacy(
             frame,
             plan.released_quasi_identifiers,
             plan.sensitive_attributes,
@@ -551,6 +574,29 @@ class Anonymizer:
             t_target=plan.t_target,
             entity_column=plan.entity_column,
         )
+        if plan.isolation_quasi_identifiers == plan.released_quasi_identifiers:
+            return replace(privacy, diversity_quasi_identifiers=privacy.quasi_identifiers)
+        isolation = assess_privacy(
+            frame,
+            plan.isolation_quasi_identifiers,
+            k_target=plan.k_target,
+            entity_column=plan.entity_column,
+        )
+        return replace(
+            isolation,
+            diversity_quasi_identifiers=privacy.quasi_identifiers,
+            l_diversity=privacy.l_diversity,
+            t_closeness=privacy.t_closeness,
+            t_target=privacy.t_target,
+        )
+
+
+def _check_plan_invariants(plan: AnonymizationPlan) -> None:
+    try:
+        plan.check_invariants()
+    except ValidationError as error:
+        reasons = "; ".join(str(problem["msg"]) for problem in error.errors())
+        raise PlanError(f"the plan no longer passes its own validation: {reasons}") from error
 
 
 def _is_anonymization(plan: AnonymizationPlan) -> bool:
@@ -623,6 +669,8 @@ def _missing_listed_columns(columns: list[str], plan: AnonymizationPlan) -> list
     # A misspelt quasi-identifier would silently drop out of every privacy check.
     listed = {
         "direct_identifiers": plan.direct_identifiers,
+        "structure_columns": list(plan.structure_columns),
+        "statement_totals": plan.statement_totals.columns if plan.statement_totals else [],
         "quasi_identifiers": plan.quasi_identifiers,
         "sensitive_attributes": plan.sensitive_attributes,
         "entity_column": [plan.entity_column] if plan.entity_column else [],

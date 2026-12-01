@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Anonymize hierarchical statements with per-line noise, a fresh secret scale and signed
+  totals recomputed from the released amounts. Plans can declare public structure, and
+  reports show how much line shares and size ranks changed. A statement whose lines stay
+  within 1% of one multiple of their originals is `at_risk` and `relative_scale` must be at
+  least `0.001`. A plan edited after loading is validated again when it runs. `oblitus apply`
+  and `apply-many` keep statement codes in CSV files as written. `enforce_l_diversity` groups by
+  public structure columns too and blanks only the other quasi-identifiers, and the privacy
+  report lists `diversity_quasi_identifiers`.
+
 ## 1.1.1
 
 - The README's quick start names `signup_date` and `age` as the sample table's

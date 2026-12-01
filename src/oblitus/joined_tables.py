@@ -160,6 +160,8 @@ def _name_links(
 
 
 def _is_consistent(plan: AnonymizationPlan, column: str) -> bool:
+    if plan.statement_totals is not None and column == plan.statement_totals.amount:
+        return False
     action = plan.action_for(column)
     return action is None or action.technique in _CONSISTENT_TECHNIQUES
 
@@ -227,17 +229,31 @@ def _problems_of_join(
         return []
     entity = _coarsest_link(combined)
     target = max(plan.k_target for plan in plans.values())
-    entities = combined.groupby(quasi, dropna=False)[entity].nunique()
-    problems = []
-    if entities.min() < target:
-        problems.append(
-            f"{int((entities < target).sum())} combination(s) of {', '.join(quasi)} are shared by "
-            f"fewer than {target} entities (the smallest by {entities.min()}), so an entity "
-            "can be singled out by what the tables show together; drop the link column, or "
-            "release the tables in separate calls so each gets its own codes"
-        )
+    isolation = [
+        f"{name}.{column}"
+        for name, own in contributions.items()
+        for column in own.quasi
+        if column not in plans[name].structure_columns
+    ]
+    problems = _joined_isolation(combined, isolation, entity, target)
     problems += _joined_inferences(entity, combined, quasi, contributions, plans)
     return problems
+
+
+def _joined_isolation(
+    combined: pd.DataFrame, quasi: list[str], entity: str, target: int
+) -> list[str]:
+    if not quasi:
+        return []
+    entities = combined.groupby(quasi, dropna=False)[entity].nunique()
+    if entities.min() >= target:
+        return []
+    return [
+        f"{int((entities < target).sum())} combination(s) of {', '.join(quasi)} are shared by "
+        f"fewer than {target} entities (the smallest by {entities.min()}), so an entity "
+        "can be singled out by what the tables show together; drop the link column, or "
+        "release the tables in separate calls so each gets its own codes"
+    ]
 
 
 def _coarsest_link(combined: pd.DataFrame) -> str:

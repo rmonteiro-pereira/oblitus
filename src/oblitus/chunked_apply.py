@@ -89,6 +89,8 @@ def _table_level_blockers(plan: AnonymizationPlan) -> list[str]:
         reasons.append("enforce_l_diversity needs the whole table")
     if plan.joint_microaggregation:
         reasons.append("joint_microaggregation needs the whole table")
+    if plan.statement_totals is not None:
+        reasons.append("statement_totals needs the whole hierarchy and original amount column")
     if plan.protection is Protection.ANONYMIZATION and plan.shuffles_rows:
         reasons.append(
             "rows keep the input order in a chunked run, so an anonymization plan must set "

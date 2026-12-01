@@ -100,6 +100,7 @@ flowchart LR
   techniques["techniques/<br/>one expression per column"]
   table["table.py and engines.py<br/>pandas, Polars, DuckDB, Spark"]
   suppression["anonymity_enforcement.py, local_suppression.py,<br/>mondrian.py, diversity_enforcement.py,<br/>joint_microaggregation.py: k-anonymity and l-diversity"]
+  statements["statement_totals.py<br/>leaf perturbation and signed rollups"]
   protection["protection.py, identifying_columns.py,<br/>evaluation/: the checks"]
   synthesis["synthesis/<br/>schemas, generation, challenges"]
   privacy["differential_privacy/<br/>budget, aggregates, MST, AIM"]
@@ -109,6 +110,7 @@ flowchart LR
   facade -->|"findings"| proposal
   facade --> techniques --> table
   facade --> suppression
+  facade --> statements --> table
   facade --> protection
   facade --> synthesis
   facade --> privacy
@@ -141,6 +143,9 @@ The code map below names every module and what must not live in it.
 | `untreated_columns.py` | `treat_untreated_columns`: under anonymization, completes a proposed plan from the whole table's values (fresh codes for text keys, generalized fingerprint timestamps and numbers, low-cardinality columns as quasi-identifiers) | Applying techniques |
 | `row_order.py` | `shuffle_rows`: the fresh random row order of an anonymized release | Measuring privacy |
 | `anonymity_enforcement.py` | `enforce_plan_targets`: runs the plan's table-level steps on the released table, in order: joint microaggregation, k-anonymity (local suppression or Mondrian), l-diversity | The algorithms; it only decides which run |
+| `statement_totals.py` | Validates the ledger graph, generates fresh leaf amounts with Narwhals, computes signed totals in dependency order and writes back amounts by row identity | Choosing protection verdicts |
+| `statement_proportionality.py` | `proportional_statements`: the problem to report when released statement amounts are near multiples of their originals, from the aligned sample | Drawing noise or changing amounts |
+| `evaluation/statement_utility.py` | Relative line-share movement and Spearman rank correlation for aligned statement amounts | Drawing noise or changing ledger amounts |
 | `mondrian.py` | `enforce_k_anonymity_by_mondrian`: strict Mondrian partitioning on the distinct quasi-identifier combinations, and the write-back of each group's description | Measuring privacy |
 | `generalized_column.py` | `GeneralizedColumn`: one quasi-identifier column's order, relative width and group description (bounding cuts, median, set or hierarchy ancestor) | Choosing cuts |
 | `generalization_hierarchies.py` | `GeneralizationHierarchy`: levels or prefix lengths that make a value coarser, and the built-in `cep` preset | Applying a level to a column; that is the `generalize_hierarchy` technique |
@@ -168,6 +173,7 @@ flowchart LR
   plan --> apply[Anonymizer.apply]
   table --> apply
   apply --> techniques[techniques catalogue] --> suppression[anonymity_enforcement]
+  apply --> statements[statement_totals] --> techniques
   suppression --> shuffle[row_order.shuffle_rows] --> result[AnonymizationResult]
   apply --> evaluation[evaluation and protection checks] --> result
   table --> infer[synthesis.infer_schema] --> schema[DatasetSchema]

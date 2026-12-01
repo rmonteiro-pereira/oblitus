@@ -51,34 +51,43 @@ def enforce_plan_targets(released: WorkingFrame, plan: AnonymizationPlan) -> Enf
         changed += step.columns
 
     suppressed = 0
+    quasi_identifiers = [
+        column for column in plan.quasi_identifiers if column not in plan.structure_columns
+    ]
     if plan.enforce_k_anonymity:
-        released, cells, columns = _enforce_k(released, plan)
+        released, cells, columns = _enforce_k(released, plan, quasi_identifiers)
         suppressed += cells
         changed += columns
 
     if plan.enforce_l_diversity:
+        # Public structure columns stay in the grouping, because the released groups include
+        # them, but they are never blanked.
         diverse = enforce_l_diversity(
-            released, plan.quasi_identifiers, plan.sensitive_attributes, plan.l_target
+            released,
+            plan.quasi_identifiers,
+            plan.sensitive_attributes,
+            plan.l_target,
+            blankable=quasi_identifiers,
         )
         released = diverse.data
         suppressed += diverse.suppressed_cells
         if diverse.suppressed_cells:
-            changed += plan.quasi_identifiers
+            changed += quasi_identifiers
     return EnforcementOutcome(released, suppressed, list(dict.fromkeys(changed)))
 
 
 def _enforce_k(
-    released: WorkingFrame, plan: AnonymizationPlan
+    released: WorkingFrame, plan: AnonymizationPlan, quasi_identifiers: list[str]
 ) -> tuple[WorkingFrame, int, list[str]]:
     if plan.k_anonymity_method is KAnonymityMethod.MONDRIAN:
         generalized = enforce_k_anonymity_by_mondrian(
             released,
-            plan.quasi_identifiers,
+            quasi_identifiers,
             plan.k_target,
             hierarchies=plan.hierarchies,
             style=plan.range_style,
         )
         return generalized.data, 0, generalized.changed_columns
-    suppressed = enforce_k_anonymity(released, plan.quasi_identifiers, plan.k_target)
-    columns = list(plan.quasi_identifiers) if suppressed.suppressed_cells else []
+    suppressed = enforce_k_anonymity(released, quasi_identifiers, plan.k_target)
+    columns = quasi_identifiers if suppressed.suppressed_cells else []
     return suppressed.data, suppressed.suppressed_cells, columns
