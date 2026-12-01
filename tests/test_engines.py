@@ -647,3 +647,35 @@ def test_real_pyspark_releases_the_same_values_as_polars(context):
     polars_values = _plain_pandas(in_memory.to_native()).sort_values("id")
 
     np.testing.assert_allclose(spark_values["amount"], polars_values["amount"], rtol=1e-9)
+
+
+@pytest.mark.parametrize("engine", list(Engine))
+@pytest.mark.parametrize("grouped", [False, True])
+def test_statement_totals_add_up_on_every_engine(engine, grouped, income_statement, statement_plan):
+    anonymizer = Anonymizer(seed=4, throwaway_key_source=lambda: b"test-statement-key")
+    key = "line"
+    group_columns = ["parent"]
+    if grouped:
+        income_statement = pd.concat(
+            [income_statement.assign(entity=group) for group in ("one", "two")],
+            ignore_index=True,
+        )
+        income_statement["key"] = income_statement["entity"] + ":" + income_statement["line"]
+        statement = statement_plan.statement_totals.model_copy(update={"by": "entity"})
+        statement_plan = statement_plan.model_copy(
+            update={"row_key": "key", "statement_totals": statement}
+        )
+        key = "key"
+        group_columns = ["entity", "parent"]
+    expected = anonymizer.apply(income_statement, statement_plan).data.set_index(key)
+    source = _native(income_statement, engine)
+    result = anonymizer.apply(source, statement_plan)
+    released = _plain_pandas(result.data).set_index(key)
+    assert engine_of(result.data) is engine
+    assert released["amount"].to_dict() == pytest.approx(expected["amount"].to_dict())
+    for parent, children in released.dropna(subset=["parent"]).groupby(group_columns):
+        parent_key = ":".join(parent) if grouped else parent[0]
+        assert released.loc[parent_key, "amount"] == pytest.approx(
+            (children["amount"] * children["sign"]).sum()
+        )
+    assert set(released["amount"]).isdisjoint(income_statement["amount"])

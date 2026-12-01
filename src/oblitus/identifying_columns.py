@@ -51,7 +51,8 @@ def fingerprint_columns(
     candidates = [
         column
         for column, dtype in schema.items()
-        if _can_fingerprint(plan, techniques, column, dtype)
+        if column not in plan.structure_columns
+        and _can_fingerprint(plan, techniques, column, dtype)
     ]
     if not candidates:
         return []
@@ -128,6 +129,8 @@ def _key_pairs(
 def _can_fingerprint(
     plan: AnonymizationPlan, techniques: Mapping[str, Technique], column: str, dtype: Any
 ) -> bool:
+    if plan.statement_totals is not None and column == plan.statement_totals.amount:
+        return False
     action = plan.action_for(column)
     if action is None or action.technique == "keep":
         return column not in plan.direct_identifiers
@@ -144,6 +147,8 @@ def _leaves_text_distinct(action: ColumnAction, techniques: Mapping[str, Techniq
 
 
 def _can_be_entity_key(plan: AnonymizationPlan, column: str, dtype: Any) -> bool:
+    if plan.statement_totals is not None and column == plan.statement_totals.amount:
+        return False
     action = plan.action_for(column)
     if action is not None and action.technique != "keep":
         return False

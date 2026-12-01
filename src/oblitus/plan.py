@@ -12,6 +12,36 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from oblitus.generalization_hierarchies import GeneralizationHierarchy
 
 
+class StatementTotals(BaseModel):
+    """Noise and scale ledger amounts, then recompute each total from its children."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    amount: str = Field(min_length=1)
+    line: str = Field(min_length=1)
+    parent: str = Field(min_length=1)
+    sign: str | None = Field(default=None, min_length=1)
+    by: str | None = Field(default=None, min_length=1)
+    relative_scale: float = Field(default=0.5, gt=0, le=10)
+    absolute_scale: float = Field(default=1.0, gt=0)
+    log_scale: float = Field(default=4.0, gt=0, le=50)
+
+    @property
+    def columns(self) -> list[str]:
+        """The input columns used by the hierarchy and the amount transformation."""
+        return [
+            column
+            for column in (self.amount, self.line, self.parent, self.sign, self.by)
+            if column is not None
+        ]
+
+    @model_validator(mode="after")
+    def _distinct_columns(self) -> "StatementTotals":
+        if len(set(self.columns)) != len(self.columns):
+            raise ValueError("statement_totals must name a different column for each role")
+        return self
+
+
 class Fidelity(StrEnum):
     """What the plan protects first when privacy and analytic usefulness conflict.
 
@@ -123,6 +153,10 @@ class AnonymizationPlan(BaseModel):
     `joint_microaggregation` lists sets of numeric columns replaced together, in groups, after
     the column actions run and before k-anonymity is enforced.
 
+    `structure_columns` maps public column names to the reason their values can be released
+    verbatim. Record isolation checks skip them. `statement_totals` noises and scales ledger
+    amounts and recomputes the totals from those released amounts.
+
     `shuffle_rows` says whether the released rows come back in a fresh random order, with a
     fresh index for pandas. None, the default, shuffles under anonymization and keeps the
     input order and index under pseudonymization. Without a shuffle, an anonymized release
@@ -152,6 +186,8 @@ class AnonymizationPlan(BaseModel):
     inference_confidence: float = Field(default=0.9, gt=0, le=1)
     inference_gain: float = Field(default=0.3, gt=0, le=1)
     joint_microaggregation: list[JointMicroaggregation] = Field(default_factory=list)
+    structure_columns: dict[str, str] = Field(default_factory=dict)
+    statement_totals: StatementTotals | None = None
     shuffle_rows: bool | None = None
 
     @model_validator(mode="after")
@@ -162,6 +198,46 @@ class AnonymizationPlan(BaseModel):
                 raise ValueError(f"column {action.column!r} has more than one action")
             seen.add(action.column)
         return self
+
+    @model_validator(mode="after")
+    def _validate_structure_and_statement(self) -> "AnonymizationPlan":
+        for column, reason in self.structure_columns.items():
+            if not column.strip() or not reason.strip():
+                raise ValueError("structure_columns requires a column name and a reason")
+            action = self.action_for(column)
+            if action is not None and action.technique != "keep":
+                raise ValueError(f"structure column {column!r} must be kept unchanged")
+        rewritten = {column for step in self.joint_microaggregation for column in step.columns}
+        if rewritten.intersection(self.structure_columns):
+            raise ValueError("joint_microaggregation cannot rewrite structure_columns")
+        if self.statement_totals is not None:
+            self._validate_statement(rewritten)
+        return self
+
+    def _validate_statement(self, rewritten: set[str]) -> None:
+        statement = self.statement_totals
+        assert statement is not None
+        if self.protection is not Protection.ANONYMIZATION:
+            raise ValueError("statement_totals requires anonymization")
+        if statement.amount in self.structure_columns:
+            raise ValueError("statement_totals amount cannot be a structure column")
+        if self.entity_column == statement.amount:
+            raise ValueError("statement_totals amount cannot be the entity column")
+        if self.enforce_k_anonymity or self.enforce_l_diversity:
+            rewritten.update(self.isolation_quasi_identifiers)
+        for column in statement.columns:
+            action = self.action_for(column)
+            if column in rewritten or (action is not None and action.technique != "keep"):
+                raise ValueError(f"statement_totals column {column!r} cannot also be rewritten")
+
+    @property
+    def isolation_quasi_identifiers(self) -> list[str]:
+        """Listed quasi-identifiers that take part in record isolation checks."""
+        return [
+            column
+            for column in self.released_quasi_identifiers
+            if column not in self.structure_columns
+        ]
 
     @property
     def shuffles_rows(self) -> bool:

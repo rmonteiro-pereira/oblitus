@@ -1,0 +1,18 @@
+{
+  "fidelity": "statistical",
+  "protection": "anonymization",
+  "actions": [],
+  "row_key": "line",
+  "structure_columns": {
+    "line": "Public chart code",
+    "parent": "Public chart hierarchy",
+    "label": "Public account label",
+    "sign": "Public summation rule"
+  },
+  "statement_totals": {
+    "amount": "amount",
+    "line": "line",
+    "parent": "parent",
+    "sign": "sign"
+  }
+}

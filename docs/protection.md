@@ -383,9 +383,15 @@ an anonymization plan raises `PlanError`.
 
 The table-level fields, all optional, are `k_anonymity_method` (`local_suppression` or
 `mondrian`), `range_style` (`range` or `midpoint`), `hierarchies`, `joint_microaggregation`,
-`enforce_l_diversity`, `t_target`, `inference_confidence` and `inference_gain`. Each is
-described above. Every one defaults to the
-behaviour before it existed.
+`enforce_l_diversity`, `t_target`, `inference_confidence`, `inference_gain`, `structure_columns`
+and `statement_totals`. See [Hierarchical statements](techniques.md#hierarchical-statements)
+for a plan that recomputes totals from released amounts.
+
+`structure_columns` maps column names to nonempty reasons why their values are public.
+The columns are released unchanged. The k-anonymity, fingerprint and discrete-row uniqueness
+checks skip them. A structure column listed in `quasi_identifiers` still contributes to
+l-diversity, t-closeness and inference checks. Direct-identifier checks, entity-key detection
+and cross-table linkage also still apply.
 
 `shuffle_rows` says whether the released rows come back in a fresh random order with a fresh
 pandas index. `null` (the default) shuffles under anonymization, so the release cannot be lined
@@ -523,6 +529,21 @@ can subtract it. These limits are not reported per release:
 The protection report checks the released table against fixed rules. A release can pass them
 and still let someone who knows their own records follow those records:
 
+- **Public structure can contain private labels.** A chart label can name a person or a
+  supplier. Review every proposed structure column before declaring it public. For free-text
+  labels, run a separate cleanup plan with
+  `{"column":"label","technique":"redact_entities","params":{"entity_model":"gliner"}}`
+  (requires the `ner` extra). Review the result for missed names, supplier names and other
+  identifying details, and replace them with generic account labels before applying the
+  statement plan.
+- **Ratios and outside amounts can reveal scale.** The secret scale cancels from ratios.
+  Someone who knows a true line amount can divide it by that line's released share to estimate
+  a true total. Public bounds on the scale also constrain the likely original total, and
+  repeated releases on the same public chart give an attacker more information.
+  The nearest-value check uses absolute values in the original and released units. A verdict
+  of `anonymized` says this check and the other built-in checks passed. Review outside knowledge
+  and earlier releases before sharing the ledger. Keep the comparison report for internal
+  review because it compares the release with confidential original amounts.
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer
   values, a key made of three or more columns, a pair of columns that each have fewer than 20
@@ -602,7 +623,8 @@ These are refused, before any row is read, with a `PlanError` that lists every r
   `randomized_response` and `surrogate`;
 - `truncate_date` and `date_shift` on a text column, because the date layout is guessed from
   each chunk's values; convert the column to a date type first;
-- the plan's `enforce_k_anonymity`, `enforce_l_diversity` and `joint_microaggregation`;
+- the plan's `enforce_k_anonymity`, `enforce_l_diversity`, `joint_microaggregation` and
+  `statement_totals`;
 - a plan without a `row_key`. The key must be unique in the whole file, which a pass over it
   checks first;
 - an anonymization plan whose `shuffle_rows` is not `false`, because a chunked release keeps

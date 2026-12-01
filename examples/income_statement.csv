@@ -1,0 +1,46 @@
+line,label,parent,sign,amount
+REV,Goods revenue,NET,1,72347.43
+REV01,Goods revenue account 1,REV,1,8034.89
+REV02,Goods revenue account 2,REV,1,3938.58
+REV03,Goods revenue account 3,REV,1,7738.70
+REV04,Goods revenue account 4,REV,1,11091.58
+REV05,Goods revenue account 5,REV,1,8123.22
+REV06,Goods revenue account 6,REV,1,4286.28
+REV07,Goods revenue account 7,REV,1,6904.77
+REV08,Goods revenue account 8,REV,1,2066.07
+REV09,Goods revenue account 9,REV,1,6801.34
+REV10,Goods revenue account 10,REV,1,13362.00
+SVC,Service revenue,NET,1,64919.99
+SVC01,Service revenue account 1,SVC,1,6216.28
+SVC02,Service revenue account 2,SVC,1,16355.79
+SVC03,Service revenue account 3,SVC,1,1041.24
+SVC04,Service revenue account 4,SVC,1,4849.72
+SVC05,Service revenue account 5,SVC,1,5202.28
+SVC06,Service revenue account 6,SVC,1,5596.16
+SVC07,Service revenue account 7,SVC,1,3780.91
+SVC08,Service revenue account 8,SVC,1,15957.44
+SVC09,Service revenue account 9,SVC,1,2540.53
+SVC10,Service revenue account 10,SVC,1,3379.64
+OPS,Operating costs,NET,-1,30718.32
+OPS01,Operating costs account 1,OPS,1,3236.75
+OPS02,Operating costs account 2,OPS,1,2131.16
+OPS03,Operating costs account 3,OPS,1,6608.58
+OPS04,Operating costs account 4,OPS,1,2017.78
+OPS05,Operating costs account 5,OPS,1,4043.57
+OPS06,Operating costs account 6,OPS,1,3727.46
+OPS07,Operating costs account 7,OPS,1,2858.21
+OPS08,Operating costs account 8,OPS,1,1456.68
+OPS09,Operating costs account 9,OPS,1,2429.89
+OPS10,Operating costs account 10,OPS,1,2208.24
+ADM,Administrative costs,NET,-1,13307.68
+ADM01,Administrative costs account 1,ADM,1,2197.64
+ADM02,Administrative costs account 2,ADM,1,1628.39
+ADM03,Administrative costs account 3,ADM,1,2254.71
+ADM04,Administrative costs account 4,ADM,1,578.72
+ADM05,Administrative costs account 5,ADM,1,1328.15
+ADM06,Administrative costs account 6,ADM,1,1404.93
+ADM07,Administrative costs account 7,ADM,1,489.99
+ADM08,Administrative costs account 8,ADM,1,639.30
+ADM09,Administrative costs account 9,ADM,1,609.70
+ADM10,Administrative costs account 10,ADM,1,2176.15
+NET,Operating result,,1,93241.42

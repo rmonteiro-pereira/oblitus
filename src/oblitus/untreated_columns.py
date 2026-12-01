@@ -53,7 +53,9 @@ def _replace_untreated_keys(plan: AnonymizationPlan, frame: WorkingFrame) -> Ano
     columns = [
         column
         for column in untreated_discrete_columns(plan, frame)
-        if plan.action_for(column) is None and _holds_text(schema[column])
+        if plan.action_for(column) is None
+        and column not in plan.structure_columns
+        and _holds_text(schema[column])
     ]
     actions = [
         ColumnAction(
@@ -74,6 +76,7 @@ def _generalize_fingerprints(plan: AnonymizationPlan, frame: WorkingFrame) -> An
         for column, dtype in schema.items()
         if plan.action_for(column) is None
         and column not in plan.direct_identifiers
+        and column not in plan.structure_columns
         and (dtype.is_numeric() or dtype in (nw.Datetime, nw.Date))
     ]
     if not candidates:
@@ -132,6 +135,7 @@ def _generalizing_action(
 
 def _cover_discrete_columns(plan: AnonymizationPlan, frame: WorkingFrame) -> AnonymizationPlan:
     excluded = {*plan.direct_identifiers, *plan.sensitive_attributes, *plan.quasi_identifiers}
+    excluded.update(plan.structure_columns)
     if plan.entity_column is not None:
         excluded.add(plan.entity_column)
     candidates = [column for column in frame.collect_schema().names() if column not in excluded]

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Anonymize hierarchical statements with per-line noise, a fresh secret scale and signed
+  totals recomputed from the released amounts. Plans can declare public structure, and
+  reports show how much line shares and size ranks changed.
+
 ## 1.1.1
 
 - The README's quick start names `signup_date` and `age` as the sample table's

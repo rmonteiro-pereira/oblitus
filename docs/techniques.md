@@ -86,6 +86,42 @@ over several numeric columns at once (the MDAV method) and gives each column its
 It is a plan step, because a technique sees one column. See
 [protection.md](protection.md#joint-microaggregation).
 
+## Hierarchical statements
+
+Use `statement_totals` to publish a ledger with recomputed subtotals and a fresh secret scale.
+Run the example from the repository root. It contains invented amounts and an operating
+result that adds revenue and subtracts costs.
+
+```bash
+oblitus apply examples/income_statement.csv --plan examples/plans/income_statement.json \
+  -o released.csv --report report.json
+```
+
+In `released.csv`, each total equals the signed sum of its immediate children, up to
+floating-point precision. Inspect the printed protection level and the JSON report before
+sharing the release. Review the public chart columns and the
+[limits of the checks](protection.md#what-the-checks-cannot-catch).
+
+| Setting under `statement_totals` | Meaning |
+|---|---|
+| `amount` | Column of finite numeric input amounts. The release uses Float64 amounts. |
+| `line`, `parent` | One unique line code per statement and its parent code. Use integer or text codes and leave the parent blank for a root. Several roots are allowed. |
+| `sign` | Optional column with `1` or `-1` on each row. A root's sign is ignored. Omitting the column adds the amounts as written, including negative amounts. |
+| `by` | Optional integer or text group column. Each group has its own hierarchy and secret factor. A row key, when required, must still be unique across the entire input. |
+| `relative_scale` | Standard deviation of normal noise in the log of each leaf's multiplicative factor. Default `0.5`. |
+| `absolute_scale` | Standard deviation of additive leaf noise in the input units. Default `1.0`. It also perturbs zero leaves and may change signs near zero. |
+| `log_scale` | The secret factor is drawn uniformly in log units from `-log_scale` to `+log_scale`, then exponentiated. Default `4.0`. |
+
+The plan draws and discards the factor under the anonymization run's throwaway key. It
+replaces the whole amount column, redrawing if any output would equal any original amount.
+It requires the whole table, and it runs on pandas, Polars, DuckDB and Spark.
+
+The internal report's `utility.statement_totals` section shows the fraction of comparable
+non-root lines whose share of their root total changed by strictly less than 5% and 10%
+relative to their original share. Lines with zero original shares or zero root totals are
+skipped. `size_rank_correlation` is Spearman correlation on absolute amounts, including totals,
+averaged over statements by line count. Statistics with no comparable lines are `null`.
+
 ## One-way or reversible
 
 - **One-way** (`redact`, `keyed_hash`, `argon2_hash`, `bcrypt_hash`, `surrogate`, ...):

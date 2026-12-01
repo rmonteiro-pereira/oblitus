@@ -27,6 +27,7 @@ from oblitus.plan import (
     KAnonymityMethod,
     Protection,
     RangeStyle,
+    StatementTotals,
 )
 from oblitus.protection import ProtectionAssessment, ProtectionLevel
 from oblitus.synthesis import ColumnSchema, DatasetSchema, RelationalSchema, infer_schema
@@ -58,6 +59,7 @@ __all__ = [
     "MemoryVault",
     "GeneralizationHierarchy",
     "JointMicroaggregation",
+    "StatementTotals",
     "KAnonymityMethod",
     "PlanError",
     "PrivacyBudget",
