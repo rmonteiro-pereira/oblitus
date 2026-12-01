@@ -272,7 +272,8 @@ the last one, as with `microaggregate`.
 hold fewer than `l_target` distinct values of a sensitive attribute and blanks their
 quasi-identifiers, so those rows join the one group whose quasi-identifiers are all blank.
 When that group still holds fewer than `l_target` values, the smallest remaining groups join
-it until it does, as local suppression does for k. Whole groups are blanked, not single cells,
+it until it does, as local suppression does for k. Public structure columns stay in the
+grouping and are never blanked, so each of their values gets its own merged group. Whole groups are blanked, not single cells,
 because a group that keeps some cells keeps the values that identify it. A sensitive attribute
 that has fewer than `l_target` values in the whole table cannot reach it, and the protection
 check reports it as it did before.
@@ -379,7 +380,9 @@ the numbers inform the contextual assessment and are not a pass or a fail.
 
 Columns without an action are left unchanged. A plan is checked before anything runs.
 A missing column, an unknown technique, an unknown parameter, or a linking technique in
-an anonymization plan raises `PlanError`.
+an anonymization plan raises `PlanError`. The plan's own rules are checked again when it runs,
+so a plan edited in Python after loading, such as a statement plan switched to
+pseudonymization, raises `PlanError` too.
 
 The table-level fields, all optional, are `k_anonymity_method` (`local_suppression` or
 `mondrian`), `range_style` (`range` or `midpoint`), `hierarchies`, `joint_microaggregation`,
@@ -390,7 +393,11 @@ for a plan that recomputes totals from released amounts.
 `structure_columns` maps column names to nonempty reasons why their values are public.
 The columns are released unchanged. The k-anonymity, fingerprint and discrete-row uniqueness
 checks skip them. A structure column listed in `quasi_identifiers` still contributes to
-l-diversity, t-closeness and inference checks. Direct-identifier checks, entity-key detection
+l-diversity, t-closeness and inference checks, and `enforce_l_diversity` groups rows by it
+too, blanking only the quasi-identifiers that are not structure columns, so rows are merged
+within each value of a public column and never across values. The privacy report lists the
+columns k-anonymity was counted over in `quasi_identifiers`, and the columns used for
+l-diversity and t-closeness in `diversity_quasi_identifiers`. Direct-identifier checks, entity-key detection
 and cross-table linkage also still apply.
 
 `shuffle_rows` says whether the released rows come back in a fresh random order with a fresh
@@ -536,6 +543,11 @@ and still let someone who knows their own records follow those records:
   (requires the `ner` extra). Review the result for missed names, supplier names and other
   identifying details, and replace them with generic account labels before applying the
   statement plan.
+- **Statement lines that stay proportional.** When the leaf noise is negligible next to the
+  secret scale, each released line is its original times one factor. The release is then
+  `at_risk` with a problem that says to raise `relative_scale`: anyone who knows one true line
+  divides it out and recovers the others. The check compares each statement's released and
+  original amounts and flags the statement when every ratio is within 1% of the median ratio.
 - **Ratios and outside amounts can reveal scale.** The secret scale cancels from ratios.
   Someone who knows a true line amount can divide it by that line's released share to estimate
   a true total. Public bounds on the scale also constrain the likely original total, and

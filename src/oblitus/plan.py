@@ -22,7 +22,8 @@ class StatementTotals(BaseModel):
     parent: str = Field(min_length=1)
     sign: str | None = Field(default=None, min_length=1)
     by: str | None = Field(default=None, min_length=1)
-    relative_scale: float = Field(default=0.5, gt=0, le=10)
+    # Below 0.1% the leaf noise vanishes and the release is the originals times one secret factor.
+    relative_scale: float = Field(default=0.5, ge=0.001, le=10)
     absolute_scale: float = Field(default=1.0, gt=0)
     log_scale: float = Field(default=4.0, gt=0, le=50)
 
@@ -257,6 +258,14 @@ class AnonymizationPlan(BaseModel):
             column for step in self.joint_microaggregation for column in step.columns
         ]
         return list(dict.fromkeys([*self.quasi_identifiers, *microaggregated]))
+
+    def check_invariants(self) -> None:
+        """Raise ValidationError when edits made after loading broke the plan's own rules.
+
+        The model is mutable, so a plan that was valid when loaded can be changed before it
+        runs. Validating a copy of its fields applies every rule a load applies.
+        """
+        type(self).model_validate(self.model_dump())
 
     def action_for(self, column: str) -> ColumnAction | None:
         """Return the action planned for a column, or None when it is left alone."""

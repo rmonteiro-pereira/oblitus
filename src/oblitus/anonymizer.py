@@ -10,6 +10,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 import polars as pl
+from pydantic import ValidationError
 
 from oblitus.anonymity_enforcement import enforce_plan_targets
 from oblitus.chunked_apply import (
@@ -361,6 +362,7 @@ class Anonymizer:
 
     def validate(self, frame: Any, plan: AnonymizationPlan) -> None:
         """Raise PlanError when a plan cannot run on this table."""
+        _check_plan_invariants(plan)
         columns = column_names(frame)
         problems = [
             problem
@@ -573,7 +575,7 @@ class Anonymizer:
             entity_column=plan.entity_column,
         )
         if plan.isolation_quasi_identifiers == plan.released_quasi_identifiers:
-            return privacy
+            return replace(privacy, diversity_quasi_identifiers=privacy.quasi_identifiers)
         isolation = assess_privacy(
             frame,
             plan.isolation_quasi_identifiers,
@@ -582,10 +584,19 @@ class Anonymizer:
         )
         return replace(
             isolation,
+            diversity_quasi_identifiers=privacy.quasi_identifiers,
             l_diversity=privacy.l_diversity,
             t_closeness=privacy.t_closeness,
             t_target=privacy.t_target,
         )
+
+
+def _check_plan_invariants(plan: AnonymizationPlan) -> None:
+    try:
+        plan.check_invariants()
+    except ValidationError as error:
+        reasons = "; ".join(str(problem["msg"]) for problem in error.errors())
+        raise PlanError(f"the plan no longer passes its own validation: {reasons}") from error
 
 
 def _is_anonymization(plan: AnonymizationPlan) -> bool:

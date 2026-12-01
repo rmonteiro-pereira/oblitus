@@ -144,6 +144,7 @@ The code map below names every module and what must not live in it.
 | `row_order.py` | `shuffle_rows`: the fresh random row order of an anonymized release | Measuring privacy |
 | `anonymity_enforcement.py` | `enforce_plan_targets`: runs the plan's table-level steps on the released table, in order: joint microaggregation, k-anonymity (local suppression or Mondrian), l-diversity | The algorithms; it only decides which run |
 | `statement_totals.py` | Validates the ledger graph, generates fresh leaf amounts with Narwhals, computes signed totals in dependency order and writes back amounts by row identity | Choosing protection verdicts |
+| `statement_proportionality.py` | `proportional_statements`: the problem to report when released statement amounts are near multiples of their originals, from the aligned sample | Drawing noise or changing amounts |
 | `evaluation/statement_utility.py` | Relative line-share movement and Spearman rank correlation for aligned statement amounts | Drawing noise or changing ledger amounts |
 | `mondrian.py` | `enforce_k_anonymity_by_mondrian`: strict Mondrian partitioning on the distinct quasi-identifier combinations, and the write-back of each group's description | Measuring privacy |
 | `generalized_column.py` | `GeneralizedColumn`: one quasi-identifier column's order, relative width and group description (bounding cuts, median, set or hierarchy ancestor) | Choosing cuts |

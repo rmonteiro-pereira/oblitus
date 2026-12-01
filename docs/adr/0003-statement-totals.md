@@ -15,6 +15,15 @@ rejects the entire draw, including its derived totals.
   original totals influence the published amounts. Bottom-up summation makes each original
   total irrelevant to the result except when checking for accidental equality.
 
+## Checks on the release
+
+Leaf noise that is negligible next to the scale leaves every line at one multiple of its
+original, so the secret scale alone would hide nothing from someone who knows one line. The
+protection check compares released and original amounts per statement and reports `at_risk`
+when all ratios lie within 1% of their median. The plan also requires `relative_scale` of at
+least `0.001`. Statement invariants (anonymization only, a throwaway key) are checked again
+when a plan runs, because the plan model can be edited after loading.
+
 ## Consequences
 
 The ledger columns needed for the hierarchy and collision check are collected into memory.

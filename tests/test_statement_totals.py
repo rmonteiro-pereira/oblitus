@@ -1,18 +1,29 @@
+import csv
 import json
 import math
 from dataclasses import asdict
 from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 import pytest
 from pydantic import ValidationError
 
-from oblitus import AnonymizationPlan, Anonymizer, PlanError, ProtectionLevel, StatementTotals
+from oblitus import (
+    AnonymizationPlan,
+    Anonymizer,
+    PlanError,
+    Protection,
+    ProtectionLevel,
+    StatementTotals,
+)
 from oblitus.cli import main
 from oblitus.evaluation.statement_utility import measure_statement_utility
 from oblitus.statement_totals import _draw_leaves
 
 _TEST_KEY = b"test-statement-key"
+_EXAMPLE_SOURCE = "examples/income_statement.csv"
+_EXAMPLE_PLAN = "examples/plans/income_statement.json"
 
 
 def _anonymizer() -> Anonymizer:
@@ -41,7 +52,7 @@ def test_statement_amounts_still_fail_the_nearest_value_check_with_tiny_noise(
     income_statement, statement_plan
 ):
     statement = statement_plan.statement_totals.model_copy(
-        update={"relative_scale": 0.0000001, "absolute_scale": 0.0000001, "log_scale": 0.0000001}
+        update={"relative_scale": 0.001, "absolute_scale": 0.0000001, "log_scale": 0.0000001}
     )
     plan = statement_plan.model_copy(update={"statement_totals": statement})
     result = _anonymizer().apply(income_statement, plan)
@@ -49,6 +60,27 @@ def test_statement_amounts_still_fail_the_nearest_value_check_with_tiny_noise(
     assert any(
         "amount:" in issue and "nearest value" in issue for issue in result.protection.problems
     )
+
+
+def test_negligible_leaf_noise_under_a_large_scale_is_not_anonymized(
+    income_statement, statement_plan
+):
+    statement = statement_plan.statement_totals.model_copy(
+        update={"relative_scale": 0.001, "absolute_scale": 1e-30, "log_scale": 4.0}
+    )
+    plan = statement_plan.model_copy(update={"statement_totals": statement})
+    result = _anonymizer().apply(income_statement, plan)
+    assert result.protection.level is ProtectionLevel.AT_RISK
+    assert any(
+        "one true line can recover the others" in problem and "raise relative_scale" in problem
+        for problem in result.protection.problems
+    )
+    assert not any("nearest value" in problem for problem in result.protection.problems)
+
+
+def test_a_relative_scale_too_small_to_hide_the_lines_is_refused():
+    with pytest.raises(ValidationError, match="relative_scale"):
+        StatementTotals(amount="a", line="l", parent="p", relative_scale=1e-30)
 
 
 def test_statement_scale_is_fresh_even_with_the_same_seed_and_user_key(
@@ -158,6 +190,10 @@ def test_structure_columns_keep_their_identifier_and_inference_checks():
     )
     result = _anonymizer().apply(frame, plan)
     assert result.privacy_after.k_anonymity == 20
+    assert result.privacy_after.quasi_identifiers == []
+    assert result.privacy_after.diversity_quasi_identifiers == ["group"]
+    assert result.privacy_before.quasi_identifiers == []
+    assert result.privacy_before.diversity_quasi_identifiers == ["group"]
     assert result.privacy_after.l_diversity == {"category": 1}
     assert result.privacy_after.t_closeness == {"category": 0.5}
     assert result.data["group"].value_counts().to_dict() == {"A": 10, "B": 10}
@@ -197,6 +233,20 @@ def test_statement_scale_ranges_must_be_finite():
         StatementTotals(amount="a", line="l", parent="p", absolute_scale=math.inf)
 
 
+@pytest.mark.parametrize("through", ["apply", "apply_many"])
+def test_a_plan_edited_after_loading_cannot_run_statements_under_pseudonymization(
+    income_statement, statement_plan, through
+):
+    plan = AnonymizationPlan.from_json(statement_plan.to_json())
+    plan.protection = Protection.PSEUDONYMIZATION
+    anonymizer = Anonymizer(seed=4, secret_key=b"test-fixed-user-key")
+    with pytest.raises(PlanError, match="statement_totals requires anonymization"):
+        if through == "apply":
+            anonymizer.apply(income_statement, plan)
+        else:
+            anonymizer.apply_many({"ledger": income_statement}, {"ledger": plan})
+
+
 def test_statement_utility_compares_released_shares_and_absolute_size_ranks():
     original = {"root": 100, "a": 30, "b": -10}
     released = {"root": 200, "a": 62.0, "b": -21.5}
@@ -211,15 +261,12 @@ def test_statement_utility_compares_released_shares_and_absolute_size_ranks():
     }
 
 
-def test_cli_reports_share_movements_and_size_ranks_and_refuses_chunked_statements(
-    monkeypatch, tmp_path
-):
+def test_cli_reports_share_movements_and_size_ranks(monkeypatch, tmp_path):
     monkeypatch.setattr("oblitus.anonymizer.secrets.token_bytes", lambda _length: _TEST_KEY)
-    source = "examples/income_statement.csv"
     output = tmp_path / "release.csv"
     report = tmp_path / "report.json"
-    command = [source, "--plan", "examples/plans/income_statement.json", "-o", str(output)]
-    assert main(["--seed", "4", "apply", *command, "--report", str(report)]) == 0
+    command = [_EXAMPLE_SOURCE, "--plan", _EXAMPLE_PLAN, "-o", str(output), "--report", str(report)]
+    assert main(["--seed", "4", "apply", *command]) == 0
     result = json.loads(report.read_text())
     metrics = result["utility"]["statement_totals"]
     assert metrics["lines_compared_for_share"] == 44
@@ -230,4 +277,71 @@ def test_cli_reports_share_movements_and_size_ranks_and_refuses_chunked_statemen
     )
     assert -1 <= metrics["size_rank_correlation"] <= 1
     assert result["protection"]["level"] == "anonymized"
-    assert main(["apply", *command, "--chunk-rows", "10"]) == 2
+    assert result["privacy_after"]["diversity_quasi_identifiers"] == []
+
+
+def test_cli_refuses_a_chunked_statement_before_writing_anything(tmp_path, capsys):
+    plan = json.loads(Path(_EXAMPLE_PLAN).read_text()) | {"shuffle_rows": False}
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(plan))
+    output = tmp_path / "release.csv"
+    command = ["apply", _EXAMPLE_SOURCE, "--plan", str(plan_file), "-o", str(output)]
+    assert main([*command, "--chunk-rows", "10"]) == 2
+    assert "statement_totals needs the whole hierarchy" in capsys.readouterr().err
+    assert not output.exists()
+
+
+def _write_coded_ledger(path: Path, leaf_count: int = 20) -> None:
+    """A ledger whose codes start with zeros, so reading them as numbers would change them."""
+    lines = ["line,label,parent,amount", "001,Total,,0"]
+    lines += [f"{code:03},Account {code},001,{100 + 7 * code}" for code in range(2, leaf_count + 2)]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def _coded_ledger_plan(path: Path) -> None:
+    plan = AnonymizationPlan(
+        fidelity="statistical",
+        actions=[],
+        row_key="line",
+        structure_columns={
+            "line": "Public chart code",
+            "parent": "Public chart hierarchy",
+            "label": "Public account label",
+        },
+        statement_totals=StatementTotals(amount="amount", line="line", parent="parent"),
+    )
+    plan.save(path)
+
+
+def _released_codes(path: Path) -> list[tuple[str, str]]:
+    with path.open(newline="") as handle:
+        return [(row["line"], row["parent"]) for row in csv.DictReader(handle)]
+
+
+def test_csv_statement_codes_keep_their_leading_zeros_and_blank_root_parent(monkeypatch, tmp_path):
+    monkeypatch.setattr("oblitus.anonymizer.secrets.token_bytes", lambda _length: _TEST_KEY)
+    source = tmp_path / "ledger.csv"
+    plan_file = tmp_path / "plan.json"
+    _write_coded_ledger(source)
+    _coded_ledger_plan(plan_file)
+    output = tmp_path / "release.csv"
+    main(["--seed", "4", "apply", str(source), "--plan", str(plan_file), "-o", str(output)])
+    codes = _released_codes(output)
+    assert ("001", "") in codes
+    assert ("002", "001") in codes
+    assert len(codes) == 21
+
+
+def test_apply_many_keeps_the_codes_of_a_csv_statement_too(monkeypatch, tmp_path):
+    monkeypatch.setattr("oblitus.anonymizer.secrets.token_bytes", lambda _length: _TEST_KEY)
+    _write_coded_ledger(tmp_path / "ledger.csv")
+    _coded_ledger_plan(tmp_path / "plan.json")
+    manifest = {
+        "tables": {"ledger": {"input": "ledger.csv", "output": "out.csv", "plan": "plan.json"}}
+    }
+    manifest_file = tmp_path / "manifest.json"
+    manifest_file.write_text(json.dumps(manifest))
+    main(["--seed", "4", "apply-many", str(manifest_file)])
+    codes = _released_codes(tmp_path / "out.csv")
+    assert ("001", "") in codes
+    assert ("002", "001") in codes

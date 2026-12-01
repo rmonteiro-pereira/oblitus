@@ -38,6 +38,7 @@ from oblitus.evaluation.inference import confident_inferences
 from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
+from oblitus.statement_proportionality import proportional_statements
 from oblitus.techniques import Technique, TechniqueFamily
 from oblitus.techniques.rescaling import SHAPE_KEEPING_METHODS
 
@@ -156,6 +157,7 @@ def assess_protection(
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
+        + proportional_statements(plan, original, released)
     )
 
     if untreated:
