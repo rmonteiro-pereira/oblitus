@@ -10,6 +10,10 @@ blanked into it, as local suppression does for k, until it has enough.
 Whole groups are blanked, never single cells, because a group that keeps some cells keeps
 the sensitive values that identify it. A sensitive attribute with fewer than `l` values in
 the whole table cannot be helped, so it is asked for as many values as the table holds.
+
+Groups are formed over every quasi-identifier, but only the `blankable` ones are blanked.
+A public column that cannot be blanked still tells an attacker which group a row is in, so
+groups that share its values are merged with each other and never across its values.
 """
 
 from collections import defaultdict
@@ -36,15 +40,17 @@ def enforce_l_diversity(
     quasi_identifiers: Sequence[str],
     sensitive_attributes: Sequence[str],
     l_target: int,
+    blankable: Sequence[str] | None = None,
 ) -> DiversityOutcome:
     """Blank the quasi-identifiers of groups with fewer than `l_target` sensitive values.
 
-    Takes a pandas, Polars or DuckDB table, or a Narwhals frame, and returns the same kind.
+    Only the `blankable` columns are blanked, all of them when it is None. Takes a pandas,
+    Polars or DuckDB table, or a Narwhals frame, and returns the same kind.
     """
     if isinstance(frame, (nw.DataFrame, nw.LazyFrame)):
-        return _enforce(frame, quasi_identifiers, sensitive_attributes, l_target)
+        return _enforce(frame, quasi_identifiers, sensitive_attributes, l_target, blankable)
     working, engine = to_working_frame(frame)
-    outcome = _enforce(working, quasi_identifiers, sensitive_attributes, l_target)
+    outcome = _enforce(working, quasi_identifiers, sensitive_attributes, l_target, blankable)
     return DiversityOutcome(to_native(outcome.data, engine), outcome.suppressed_cells)
 
 
@@ -53,11 +59,15 @@ def _enforce(
     quasi_identifiers: Sequence[str],
     sensitive_attributes: Sequence[str],
     l_target: int,
+    blankable: Sequence[str] | None,
 ) -> DiversityOutcome:
     names = frame.collect_schema().names()
     columns = [column for column in quasi_identifiers if column in names]
     attributes = [attribute for attribute in sensitive_attributes if attribute in names]
-    if not columns or not attributes or l_target <= 1:
+    mutable = [
+        index for index, column in enumerate(columns) if blankable is None or column in blankable
+    ]
+    if not mutable or not attributes or l_target <= 1:
         return DiversityOutcome(frame, 0)
 
     combinations = distinct_rows(frame, columns)
@@ -66,27 +76,56 @@ def _enforce(
     values = {
         attribute: _values_per_group(frame, columns, attribute, keys) for attribute in attributes
     }
-    required = {
-        attribute: min(l_target, len(set().union(*values[attribute]))) for attribute in attributes
-    }
-    merged = _groups_to_merge(keys, counts, values, required)
+    merged = _merge_within_fixed_columns(keys, counts, values, mutable, l_target)
 
-    blanked = [key for position, key in enumerate(keys) if position in merged]
-    newly_blanked = [key for key in blanked if any(part is not None for part in key)]
-    if not newly_blanked:
+    blanked = [keys[position] for position in merged]
+    if not any(key[index] is not None for key in blanked for index in mutable):
         return DiversityOutcome(frame, 0)
     replacements = {
-        column: (
+        columns[index]: (
             [None if position in merged else key[index] for position, key in enumerate(keys)],
-            combinations.schema[column],
+            combinations.schema[columns[index]],
         )
-        for index, column in enumerate(columns)
+        for index in mutable
     }
     rewritten = overwrite_by_key(frame, columns, keys, replacements)
     cells = sum(
-        counts[position] * sum(part is not None for part in keys[position]) for position in merged
+        counts[position] * sum(keys[position][index] is not None for index in mutable)
+        for position in merged
     )
     return DiversityOutcome(rewritten, cells)
+
+
+def _merge_within_fixed_columns(
+    keys: list[tuple[Any, ...]],
+    counts: list[int],
+    values: dict[str, list[set[Any]]],
+    mutable: list[int],
+    l_target: int,
+) -> set[int]:
+    """The groups to blank, chosen separately among the groups that share their fixed cells."""
+    partitions: dict[tuple[Any, ...], list[int]] = defaultdict(list)
+    for position, key in enumerate(keys):
+        fixed = tuple(part for index, part in enumerate(key) if index not in mutable)
+        partitions[fixed].append(position)
+    merged: set[int] = set()
+    for positions in partitions.values():
+        partition_values = {
+            attribute: [per_group[position] for position in positions]
+            for attribute, per_group in values.items()
+        }
+        required = {
+            attribute: min(l_target, len(set().union(*groups)))
+            for attribute, groups in partition_values.items()
+        }
+        chosen = _groups_to_merge(
+            [tuple(keys[position][index] for index in mutable) for position in positions],
+            [counts[position] for position in positions],
+            partition_values,
+            required,
+        )
+        merged.update(positions[local] for local in chosen)
+    return merged
 
 
 def _values_per_group(
