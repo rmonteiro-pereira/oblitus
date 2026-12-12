@@ -27,10 +27,9 @@ def known_line_recovery(
     return worst, flagged
 
 
-def _recovers(before: float, estimate: float, unit: float) -> bool:
-    if before != 0 and abs(estimate - before) <= abs(before) * 0.01:
-        return True
-    return round(estimate / unit) == round(before / unit)
+def _tolerance(amount: float, unit: float) -> float:
+    """How close an estimate must come to give the amount away."""
+    return max(abs(amount) * 0.01, unit / 2)
 
 
 def _worst_recovery(before: list[float], after: list[float], unit: float) -> float:
@@ -43,7 +42,8 @@ def _worst_recovery(before: list[float], after: list[float], unit: float) -> flo
         if original != 0 and released != 0 and math.isfinite(original / released)
     )
     if not anchors:
-        return 0.0
+        # Without a ratio, equal releases in a public hierarchy still give equal zeros away.
+        return 1.0
     changes = [0] * (len(anchors) + 1)
     for original, released in zip(before, after, strict=True):
         start, stop = _recovering_anchors(original, released, unit, anchors)
@@ -60,13 +60,10 @@ def _worst_recovery(before: list[float], after: list[float], unit: float) -> flo
 def _recovering_anchors(
     original: float, released: float, unit: float, anchors: list[float]
 ) -> tuple[int, int]:
+    tolerance = _tolerance(original, unit)
     if released == 0:
-        return (0, len(anchors)) if _recovers(original, 0, unit) else (0, 0)
-    relative_tolerance = abs(original) * 0.01
-    monetary_original = round(original / unit) * unit
-    lower = min(original - relative_tolerance, monetary_original - unit / 2)
-    upper = max(original + relative_tolerance, monetary_original + unit / 2)
-    bounds = sorted((lower / released, upper / released))
-    # A tie at a rounding boundary counts as recovered, so floating-point error never hides one.
+        return (0, len(anchors)) if abs(original) <= tolerance else (0, 0)
+    bounds = sorted(((original - tolerance) / released, (original + tolerance) / released))
+    # An estimate at the tolerance counts, so floating-point error never hides a recovered line.
     slack = 1e-9 * max(abs(bounds[0]), abs(bounds[1]))
     return bisect_left(anchors, bounds[0] - slack), bisect_right(anchors, bounds[1] + slack)

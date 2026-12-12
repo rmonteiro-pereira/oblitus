@@ -5,8 +5,8 @@
 - Anonymize hierarchical statements with per-line noise, a fresh secret scale and signed
   totals recomputed from the released amounts. Plans can declare public structure, and
   reports show how much line shares and size ranks changed. Every complete statement is
-  checked for recovery from one known line, including signed values, zeros and monetary
-  rounding. Recovering at least half the other lines prevents an `anonymized` verdict;
+  checked for recovery from one known line, including signed values, zeros and amounts within
+  half a monetary unit. Recovering at least half the other lines prevents an `anonymized` verdict;
   reports include the worst recovered share and flagged statement count. `relative_scale`
   must be at least `0.001`. Edited plans execute their validated, normalized copy,
   which is also returned as `result.plan` instead of the caller's mutable object. `oblitus apply`

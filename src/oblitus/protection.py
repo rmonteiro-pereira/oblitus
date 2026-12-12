@@ -517,12 +517,15 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
 
 
 def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | None) -> list[str]:
-    if statement is None or not statement.flagged_statements:
+    if plan.statement_totals is None:
         return []
-    assert plan.statement_totals is not None
+    if statement is None:
+        return [f"{plan.statement_totals.amount}: recovery from a known line was not measured"]
+    if not statement.flagged_statements:
+        return []
     return [
         f"{plan.statement_totals.amount}: in {statement.flagged_statements} statement(s) "
-        "one true line can recover at least half the other lines within 1% or monetary "
-        f"rounding: worst recovered share {statement.worst_known_line_recovered_share:.1%}; "
+        "one true line can recover at least half the other lines within 1% or half a "
+        f"monetary unit: worst recovered share {statement.worst_known_line_recovered_share:.1%}; "
         "raise relative_scale or absolute_scale"
     ]

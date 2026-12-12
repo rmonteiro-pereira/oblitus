@@ -124,7 +124,9 @@ def test_l_diversity_groups_by_the_joint_vector_and_the_listed_band():
     [
         ([100, -200, 0], [300.0, -600.0, 0.1], 1.0),
         ([100, -200, 0], [300.0, 600.0, 90.0], 0.0),
-        ([0, 0], [10.0, 20.0], 0.0),
+        ([0, 0], [7.0, 7.0], 1.0),
+        ([0.005, 0.015], [0.050, 0.147], 1.0),
+        ([1e308, 0.01], [5e307, 3.0], 0.0),
         ([100, 200, 0], [300.0, 600.0, 0.9], 1.0),
         ([100.00, 200.25, 0], [300.0, 600.75, 0.9], 0.5),
         ([-100, -100], [-730.0, -730.0], 1.0),
@@ -141,7 +143,15 @@ def test_recovery_counts_signed_values_zeros_and_the_original_unit(before, after
     assert flagged == (expected >= 0.5)
 
 
-def test_a_rounding_tie_counts_as_recovered():
+def test_a_statement_whose_recovery_was_not_measured_is_a_problem():
+    from oblitus.protection import _statement_problems
+
+    assert _statement_problems(_plan(), None) == [
+        "amount: recovery from a known line was not measured"
+    ]
+
+
+def test_an_estimate_at_the_tolerance_counts_as_recovered():
     from oblitus.statement_proportionality import known_line_recovery
 
     original = dict(enumerate([-2.8, 15.4, -5.5, -2.4]))
@@ -154,7 +164,7 @@ def test_a_rounding_tie_counts_as_recovered():
 def test_interval_counts_match_direct_known_line_attacks():
     import random
 
-    from oblitus.statement_proportionality import _recovers, _worst_recovery
+    from oblitus.statement_proportionality import _tolerance, _worst_recovery
 
     generator = random.Random(19)
     for _ in range(100):
@@ -162,7 +172,8 @@ def test_interval_counts_match_direct_known_line_attacks():
         after = [amount * generator.uniform(8, 12) for amount in before]
         expected = max(
             sum(
-                _recovers(original, released * before[index] / after[index], 0.01)
+                abs(released * before[index] / after[index] - original)
+                <= _tolerance(original, 0.01)
                 for other, (original, released) in enumerate(zip(before, after, strict=True))
                 if other != index
             )
