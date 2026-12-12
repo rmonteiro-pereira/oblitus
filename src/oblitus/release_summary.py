@@ -23,6 +23,10 @@ def describe_plan(plan: "AnonymizationPlan") -> str:
     lines = [f"{plan.protection.value} plan, {plan.fidelity.value} fidelity", ""]
     for action in plan.actions:
         lines.extend(_action_lines(action))
+    for column, reason in plan.structure_columns.items():
+        lines.append(f"  {column:<{_COLUMN_WIDTH}} public structure ({reason})")
+    if plan.statement_totals is not None:
+        lines.append(f"  {plan.statement_totals.amount:<{_COLUMN_WIDTH}} statement_totals")
     lines.append("")
     if plan.quasi_identifiers:
         lines.append(f"quasi-identifiers: {', '.join(plan.quasi_identifiers)}")

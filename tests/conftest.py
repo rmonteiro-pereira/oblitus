@@ -63,3 +63,45 @@ def run_on_series(function, values: pd.Series, context: TechniqueContext, **para
 def run():
     """`run(technique_function, values, context, **params)` returns the new column."""
     return run_on_series
+
+
+@pytest.fixture
+def income_statement() -> pd.DataFrame:
+    """Three levels of invented accounts with forty leaves and a signed operating result."""
+    rng = np.random.default_rng(617)
+    rows = []
+    sections = {
+        "REV": ("Goods revenue", 1, 9_000),
+        "SVC": ("Service revenue", 1, 5_000),
+        "OPS": ("Operating costs", -1, 3_000),
+        "ADM": ("Administrative costs", -1, 1_500),
+    }
+    for code, (label, sign, median) in sections.items():
+        amounts = np.round(rng.lognormal(np.log(median), 0.65, 10), 2)
+        rows.append((code, label, "NET", sign, float(amounts.sum())))
+        for index, amount in enumerate(amounts, 1):
+            rows.append((f"{code}{index:02}", f"{label} account {index}", code, 1, amount))
+    net = sum(row[3] * row[4] for row in rows if row[2] == "NET")
+    rows.append(("NET", "Operating result", None, 1, net))
+    return pd.DataFrame(rows, columns=["line", "label", "parent", "sign", "amount"])
+
+
+@pytest.fixture
+def statement_plan():
+    """Publish the invented chart of accounts and replace only its amounts."""
+    from oblitus import AnonymizationPlan, StatementTotals
+
+    return AnonymizationPlan(
+        fidelity="statistical",
+        actions=[],
+        row_key="line",
+        structure_columns={
+            "line": "Public chart code",
+            "parent": "Public chart hierarchy",
+            "label": "Public account label",
+            "sign": "Public summation rule",
+        },
+        statement_totals=StatementTotals(
+            amount="amount", line="line", parent="parent", sign="sign"
+        ),
+    )

@@ -301,11 +301,14 @@ def test_a_column_of_short_labelled_names_is_a_person_name_column():
 def test_the_default_anonymization_does_not_release_short_labelled_names():
     labels = [label for label in ["Paciente: Ana Silva", "Paciente: Maria Silva"] for _ in range(5)]
     frame = pd.DataFrame({"payload": labels, "diagnosis": ["D", "H"] * 5})
-    anonymizer = Anonymizer(seed=1)
+    # Random fakes are unrelated to the real names, so one can share a common surname by chance.
+    # A fixed throwaway key keeps the draw the same, so a "Silva" in the release is a real leak.
+    anonymizer = Anonymizer(seed=1, throwaway_key_source=lambda: b"test-labelled-names-key")
     plan = anonymizer.propose(frame)
 
     result = anonymizer.apply(frame, plan)
 
     assert plan.action_for("payload").technique != "keep"
-    released = " ".join(result.data["payload"].dropna().astype(str))
-    assert "Silva" not in released
+    released = result.data["payload"].dropna().astype(str)
+    assert set(released).isdisjoint(labels)
+    assert "Silva" not in " ".join(released)

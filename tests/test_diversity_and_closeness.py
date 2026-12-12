@@ -290,3 +290,28 @@ def test_skew_is_flagged_when_the_text_sensitive_attribute_has_many_values():
 
     assert result.protection.level is ProtectionLevel.AT_RISK
     assert any("'D'" in problem for problem in result.protection.problems)
+
+
+def test_enforcement_groups_by_public_structure_and_blanks_only_the_mutable_columns():
+    # Each band holds both diagnoses overall, yet each region and band holds only one.
+    frame = pd.DataFrame(
+        {
+            "region": ["north"] * 10 + ["south"] * 10,
+            "band": (["young"] * 5 + ["old"] * 5) * 2,
+            "diagnosis": ["flu"] * 5 + ["cold"] * 5 + ["cold"] * 5 + ["flu"] * 5,
+        }
+    )
+    plan = AnonymizationPlan(
+        fidelity=Fidelity.STATISTICAL,
+        actions=[],
+        structure_columns={"region": "Public sales region"},
+        quasi_identifiers=["region", "band"],
+        sensitive_attributes=["diagnosis"],
+        enforce_l_diversity=True,
+    )
+    result = Anonymizer(seed=1).apply(frame, plan)
+
+    assert result.data["band"].isna().all()
+    assert sorted(result.data["region"].unique()) == ["north", "south"]
+    assert result.privacy_after.l_diversity == {"diagnosis": 2}
+    assert result.suppressed_cells == 20

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Anonymize hierarchical statements with per-line noise, a fresh secret scale and signed
+  totals recomputed from the released amounts. Plans can declare public structure, and
+  reports show how much line shares and size ranks changed. Every complete statement is
+  checked for recovery from one known line, including signed values, zeros and amounts within
+  half a monetary unit. Recovering at least half the other lines prevents an `anonymized` verdict;
+  reports include the worst recovered share and flagged statement count. `relative_scale`
+  must be at least `0.001`. Edited plans execute their validated, normalized copy,
+  which is also returned as `result.plan` instead of the caller's mutable object. `oblitus apply`
+  and `apply-many` keep statement codes in CSV files as written. `enforce_l_diversity` groups by
+  all released quasi-identifiers, including joint microaggregation and public structure,
+  and blanks only the permitted quasi-identifiers, and the privacy
+  report lists `diversity_quasi_identifiers`.
+
 ## 1.1.1
 
 - The README's quick start names `signup_date` and `age` as the sample table's

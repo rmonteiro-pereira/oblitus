@@ -416,10 +416,9 @@ def _apply(anonymizer: Anonymizer, arguments: argparse.Namespace) -> None:
     if arguments.chunk_rows is not None:
         _apply_in_chunks(anonymizer, arguments)
         return
-    frame = read_table(arguments.input)
-    if arguments.plan is not None:
-        plan = AnonymizationPlan.load(arguments.plan)
-    else:
+    plan = AnonymizationPlan.load(arguments.plan) if arguments.plan is not None else None
+    frame = read_table(arguments.input, _statement_code_columns(plan))
+    if plan is None:
         plan = anonymizer.propose(
             frame, fidelity=arguments.fidelity, protection=arguments.protection
         )
@@ -459,10 +458,22 @@ def _apply_in_chunks(anonymizer: Anonymizer, arguments: argparse.Namespace) -> N
 
 def _apply_many(anonymizer: Anonymizer, arguments: argparse.Namespace) -> None:
     manifest = TableManifest.load(arguments.manifest)
-    frames = {name: read_table(table.input) for name, table in manifest.tables.items()}
-    plans = {
-        name: _plan_for(anonymizer, frames[name], table.plan, arguments)
+    reviewed = {
+        name: AnonymizationPlan.load(table.plan)
         for name, table in manifest.tables.items()
+        if table.plan is not None
+    }
+    frames = {
+        name: read_table(table.input, _statement_code_columns(reviewed.get(name)))
+        for name, table in manifest.tables.items()
+    }
+    plans = {
+        name: reviewed[name]
+        if name in reviewed
+        else anonymizer.propose(
+            frames[name], fidelity=arguments.fidelity, protection=arguments.protection
+        )
+        for name in manifest.tables
     }
     with _open_vault(arguments.vault) as vault:
         results = anonymizer.apply_many(frames, plans, vault=vault)
@@ -481,12 +492,16 @@ def _apply_many(anonymizer: Anonymizer, arguments: argparse.Namespace) -> None:
         )
 
 
-def _plan_for(
-    anonymizer: Anonymizer, frame, plan_path: Path | None, arguments: argparse.Namespace
-) -> AnonymizationPlan:
-    if plan_path is not None:
-        return AnonymizationPlan.load(plan_path)
-    return anonymizer.propose(frame, fidelity=arguments.fidelity, protection=arguments.protection)
+def _statement_code_columns(plan: AnonymizationPlan | None) -> list[str]:
+    """The columns of a statement plan whose codes must stay as written in a CSV file.
+
+    Reading `001` as the number 1 would release a different code, or merge `01` with `1`.
+    """
+    if plan is None or plan.statement_totals is None:
+        return []
+    statement = plan.statement_totals
+    columns = [statement.line, statement.parent, statement.by]
+    return [column for column in columns if column is not None]
 
 
 def _print_outcome(result: AnonymizationResult, output: Path) -> None:

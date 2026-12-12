@@ -190,7 +190,7 @@ locale for fake values, such as `pt_BR`; default `en_US`). Tables can be `.csv` 
 |---|---|
 | `oblitus scan INPUT [--sample-size N]` | Prints each column's category, sensitivity, confidence and evidence |
 | `oblitus propose INPUT [--protection P] [--fidelity F] [-o PLAN]` | Writes a plan as JSON (stdout without `-o`) |
-| `oblitus apply INPUT -o OUTPUT [--plan PLAN] [--protection P] [--fidelity F] [--report REPORT] [--attack-risks] [--row-key COLUMN] [--vault PATH] [--chunk-rows N]` | Applies a plan, or proposes one first. Prints the protection level reached. `--report` writes privacy, utility and protection results as JSON. `--attack-risks` also runs the Anonymeter singling-out, linkability and inference attacks, prints each risk with its confidence interval and adds them to the report (needs `pip install "oblitus[anonymeter]"`). `--row-key` overrides the plan's `row_key`. `--chunk-rows N` streams a CSV or Parquet file N rows at a time and writes the output incrementally, for files larger than memory. It needs `--plan` with a `row_key` and refuses, with the reasons, any technique that reads the whole column (see [docs/protection.md](https://github.com/rmonteiro-pereira/oblitus/blob/main/docs/protection.md#files-larger-than-memory)) |
+| `oblitus apply INPUT -o OUTPUT [--plan PLAN] [--protection P] [--fidelity F] [--report REPORT] [--attack-risks] [--row-key COLUMN] [--vault PATH] [--chunk-rows N]` | Applies a plan, or proposes one first. Prints the protection level reached. `--report` writes privacy, utility and protection results as JSON, including share and rank retention for a statement plan. `--attack-risks` also runs the Anonymeter singling-out, linkability and inference attacks, prints each risk with its confidence interval and adds them to the report (needs `pip install "oblitus[anonymeter]"`). `--row-key` overrides the plan's `row_key`. `--chunk-rows N` streams a CSV or Parquet file N rows at a time and writes the output incrementally, for files larger than memory. It needs `--plan` with a `row_key` and refuses whole-table operations, including statement totals (see [docs/protection.md](https://github.com/rmonteiro-pereira/oblitus/blob/main/docs/protection.md#files-larger-than-memory)) |
 | `oblitus apply-many MANIFEST [--protection P] [--fidelity F] [--report REPORT] [--vault PATH]` | Applies a plan to each related table listed in a JSON manifest, so one person gets the same pseudonym, token and date offset in every table. See [docs/protection.md](https://github.com/rmonteiro-pereira/oblitus/blob/main/docs/protection.md#several-tables-in-one-call) |
 | `oblitus reveal INPUT --plan PLAN -o OUTPUT [--row-key COLUMN] [--vault PATH]` | Decrypts the columns the plan encrypted, detokenizes those it tokenized (with `--vault`), and leaves one-way columns as they are |
 | `oblitus explore-noise INPUT --column NAME -o PAGE.html [--band SD] [--max-rows N]` | Writes the interactive noise explorer for one numeric column. Columns longer than `N` values (default 200,000) are explored on a random sample |
@@ -210,6 +210,13 @@ Exit codes:
 - `0`: success.
 - `2`: an error.
 - `3`: `apply` wrote its output, but the result does not reach the plan's protection target.
+
+### Statement plan fields
+
+| Statement plan field | What it does |
+|---|---|
+| `structure_columns` | Maps each unchanged public column to a reason. Record isolation checks skip it. |
+| `statement_totals` | Perturbs and scales ledger amounts, then recalculates totals from their signed children. See the [statement quick start](https://github.com/rmonteiro-pereira/oblitus/blob/main/docs/techniques.md#hierarchical-statements). |
 
 ## Documentation
 

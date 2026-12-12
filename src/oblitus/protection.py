@@ -36,6 +36,7 @@ from oblitus.evaluation.disclosure import joint_linkage_rate, linkage_rate
 from oblitus.evaluation.dominance import dominant_segments, keeps_original_units
 from oblitus.evaluation.inference import confident_inferences
 from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
+from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
 from oblitus.techniques import Technique, TechniqueFamily
@@ -133,6 +134,7 @@ def assess_protection(
     privacy: PrivacyReport,
     sample: AlignedSample,
     released_table: WorkingFrame,
+    statement: StatementUtility | None = None,
 ) -> ProtectionAssessment:
     """Return the protection level an applied plan reached.
 
@@ -156,6 +158,7 @@ def assess_protection(
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
+        + _statement_problems(plan, statement)
     )
 
     if untreated:
@@ -173,6 +176,11 @@ def assess_protection(
         reached = level is not ProtectionLevel.IDENTIFIABLE
     caveats = list(_CAVEATS) if level is ProtectionLevel.ANONYMIZED else []
     caveats += _rescaling_caveats(plan)
+    if plan.statement_totals is not None:
+        caveats.append(
+            "Public account labels link the same lines across releases. Known real amounts "
+            "and relative shares can help estimate original totals."
+        )
     return ProtectionAssessment(
         level=level,
         target=plan.protection,
@@ -367,7 +375,9 @@ def _rescaling_caveats(plan: AnonymizationPlan) -> list[str]:
 
 def _isolated_records(plan: AnonymizationPlan, released: WorkingFrame) -> list[str]:
     names = released.collect_schema().names()
-    removed = set(plan.direct_identifiers) | set(plan.sensitive_attributes)
+    removed = {*plan.direct_identifiers, *plan.sensitive_attributes, *plan.structure_columns}
+    if plan.statement_totals is not None:
+        removed.add(plan.statement_totals.amount)
     entity = plan.entity_column if plan.entity_column in names else None
     candidates = [column for column in names if column not in removed and column != entity]
     row_count = first_row(released.select(nw.len().alias("rows")))["rows"]
@@ -383,7 +393,8 @@ def _isolated_records(plan: AnonymizationPlan, released: WorkingFrame) -> list[s
     ]
     # Microaggregated columns have many distinct values by nature, yet each record's vector over
     # them must still be shared, so they count whatever their number of distinct values.
-    columns = list(dict.fromkeys([*plan.quasi_identifiers, *discrete, *microaggregated]))
+    quasi = [column for column in plan.quasi_identifiers if column not in plan.structure_columns]
+    columns = list(dict.fromkeys([*quasi, *discrete, *microaggregated]))
     columns = [column for column in columns if column in names]
     if not columns:
         return []
@@ -407,11 +418,9 @@ def _relinkable_columns(
     released: pd.DataFrame,
 ) -> list[str]:
     problems = []
-    for action in plan.actions:
-        if techniques[action.technique].family not in _PERTURBING_FAMILIES:
-            continue
-        before = pd.to_numeric(original[action.column], errors="coerce")
-        after = pd.to_numeric(released[action.column], errors="coerce")
+    for column in _perturbed_columns(plan, techniques):
+        before = pd.to_numeric(original[column], errors="coerce")
+        after = pd.to_numeric(released[column], errors="coerce")
         both = before.notna() & after.notna()
         if both.sum() < 2:
             continue
@@ -419,11 +428,22 @@ def _relinkable_columns(
         limit = 1 / plan.k_target
         if rate > limit + _LINKAGE_TOLERANCE:
             problems.append(
-                f"{action.column}: {rate:.0%} of {int(both.sum()):,} compared noisy values "
+                f"{column}: {rate:.0%} of {int(both.sum()):,} compared noisy values "
                 f"lead back to their record by nearest value, more than 1 in {plan.k_target}; "
                 "add noise or generalize"
             )
     return problems
+
+
+def _perturbed_columns(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:
+    columns = [
+        action.column
+        for action in plan.actions
+        if techniques[action.technique].family in _PERTURBING_FAMILIES
+    ]
+    if plan.statement_totals is not None:
+        columns.append(plan.statement_totals.amount)
+    return columns
 
 
 def _jointly_relinkable_columns(
@@ -439,11 +459,10 @@ def _jointly_relinkable_columns(
     each released vector to its nearest original vector.
     """
     columns = [
-        action.column
-        for action in plan.actions
-        if techniques[action.technique].family in _PERTURBING_FAMILIES
-        and pd.api.types.is_numeric_dtype(original[action.column])
-        and pd.api.types.is_numeric_dtype(released[action.column])
+        column
+        for column in _perturbed_columns(plan, techniques)
+        if pd.api.types.is_numeric_dtype(original[column])
+        and pd.api.types.is_numeric_dtype(released[column])
     ]
     if len(columns) < 2:
         return []
@@ -494,4 +513,23 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
         f"averaging a person's rows recovers the true value; set by={plan.entity_column!r}"
         for action in plan.actions
         if action.technique == "randomized_response" and "by" not in action.params
+    ]
+
+
+def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | None) -> list[str]:
+    if plan.statement_totals is None:
+        return []
+    if (
+        statement is None
+        or statement.flagged_statements is None
+        or statement.worst_known_line_recovered_share is None
+    ):
+        return [f"{plan.statement_totals.amount}: recovery from a known line was not measured"]
+    if not statement.flagged_statements:
+        return []
+    return [
+        f"{plan.statement_totals.amount}: in {statement.flagged_statements} statement(s) "
+        "one true line can recover at least half the other lines within 1% or half a "
+        f"monetary unit: worst recovered share {statement.worst_known_line_recovered_share:.1%}; "
+        "raise relative_scale or absolute_scale"
     ]

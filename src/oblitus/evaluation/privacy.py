@@ -39,6 +39,11 @@ class PrivacyReport:
 
     `t_closeness` holds, per sensitive attribute, the largest distance of any group from the
     whole table. It is filled only when `assess_privacy` is given a `t_target`.
+
+    `quasi_identifiers` are the columns k-anonymity was counted over. A plan with public
+    structure columns counts l-diversity and t-closeness over more columns, since those
+    columns still tell an attacker which group a record is in, and lists them in
+    `diversity_quasi_identifiers`. None means the same columns as `quasi_identifiers`.
     """
 
     quasi_identifiers: list[str]
@@ -50,6 +55,7 @@ class PrivacyReport:
     t_closeness: dict[str, float] = field(default_factory=dict)
     t_target: float | None = None
     counts_entities: bool = False
+    diversity_quasi_identifiers: list[str] | None = None
 
     @property
     def meets_target(self) -> bool:

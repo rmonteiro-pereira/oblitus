@@ -7,6 +7,7 @@ import pandas as pd
 from scipy import stats
 
 from oblitus.detection.kinds import as_nanoseconds
+from oblitus.evaluation.statement_utility import StatementUtility
 
 _NANOSECONDS_PER_DAY = 86_400 * 10**9
 
@@ -45,6 +46,7 @@ class UtilityReport:
 
     columns: list[ColumnUtility]
     max_correlation_change: float | None
+    statement_totals: StatementUtility | None = None
 
     def for_column(self, column: str) -> ColumnUtility | None:
         """Return the drift measured for one column."""
