@@ -519,7 +519,11 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
 def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | None) -> list[str]:
     if plan.statement_totals is None:
         return []
-    if statement is None:
+    if (
+        statement is None
+        or statement.flagged_statements is None
+        or statement.worst_known_line_recovered_share is None
+    ):
         return [f"{plan.statement_totals.amount}: recovery from a known line was not measured"]
     if not statement.flagged_statements:
         return []

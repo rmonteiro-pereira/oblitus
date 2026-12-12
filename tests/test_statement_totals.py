@@ -259,8 +259,8 @@ def test_statement_utility_compares_released_shares_and_absolute_size_ranks():
         "share_moved_less_than_10_percent": 1.0,
         "lines_compared_for_share": 2,
         "size_rank_correlation": 1.0,
-        "worst_known_line_recovered_share": 0.0,
-        "flagged_statements": 0,
+        "worst_known_line_recovered_share": None,
+        "flagged_statements": None,
     }
 
 

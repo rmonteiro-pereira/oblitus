@@ -548,9 +548,10 @@ and still let someone who knows their own records follow those records:
   checked before sampling. The check tries each nonzero known line with a nonzero release,
   divides out its ratio and counts the other signed amounts recovered within 1% or within
   half their monetary unit. The unit uses the original decimal precision, never finer than
-  cents; integers use unit 1. A statement with no usable known line, such as one whose
-  amounts are all zero, is flagged. If the worst known line recovers at least half the other lines in any
-  statement, the release cannot be `anonymized`. A total and its only matching leaf always
+  cents; integers use unit 1. A total with a single child equals it
+  apart from its sign, so a known line also recovers the lines such links make equal to it,
+  even when its amount is zero. If the worst known line recovers at least half the other
+  lines in any statement, the release cannot be `anonymized`. A total and its only matching leaf always
   trigger this rule. Increase `relative_scale` or `absolute_scale`, or reconsider whether
   releasing that statement is appropriate. The statement report includes
   `worst_known_line_recovered_share` and `flagged_statements`, without original amounts or

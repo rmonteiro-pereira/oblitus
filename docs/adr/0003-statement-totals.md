@@ -24,7 +24,8 @@ aligned, without sampling. For each usable known line (nonzero original and rele
 estimates every other original by dividing out that line's released-to-original ratio.
 Recovery means a signed error within 1% or within half the statement's monetary unit. The unit
 follows the original decimal precision, never finer than cents; integer amounts use unit 1.
-A statement with no usable known line, such as one whose amounts are all zero, is flagged.
+A total with a single child equals it apart from its sign, so a known line also recovers every
+line that such links make equal to it, even when its amount is zero and gives no ratio.
 The worst known line determines the share, excluding itself. Any statement with at least
 half of its other lines recovered prevents an `anonymized` verdict. In particular, a total
 and its only matching leaf always fail this check.

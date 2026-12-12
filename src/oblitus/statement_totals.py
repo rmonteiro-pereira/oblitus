@@ -59,7 +59,7 @@ def release_statement(
     hierarchy = _read_hierarchy(table, spec)
     if not hierarchy.lines:
         table.replace(spec.amount, as_number(spec.amount))
-        return StatementUtility()
+        return StatementUtility(worst_known_line_recovered_share=0.0, flagged_statements=0)
     # Check equality at the released precision so a decimal and its float cannot match on disk.
     original = {key: float(line.amount) for key, line in hierarchy.lines.items()}
     original_amounts = set(original.values())
@@ -77,7 +77,10 @@ def release_statement(
             table.replace(spec.amount, output)
             groups = {key: line.group for key, line in hierarchy.lines.items()}
             recovery, flagged = known_line_recovery(
-                {key: line.amount for key, line in hierarchy.lines.items()}, values, groups
+                {key: line.amount for key, line in hierarchy.lines.items()},
+                values,
+                groups,
+                _equal_lines(hierarchy),
             )
             return replace(
                 measure_statement_utility(original, values, hierarchy.roots, groups),
@@ -87,6 +90,16 @@ def release_statement(
     raise PlanError(
         f"{spec.amount}: could not draw finite statement amounts different from all original values"
     )
+
+
+def _equal_lines(hierarchy: _Hierarchy) -> dict[Any, Any]:
+    """Label each line with the topmost line it must equal: a total with one child equals it."""
+    labels = {key: key for key in hierarchy.lines}
+    for key in reversed(hierarchy.order):
+        children = hierarchy.children.get(key, [])
+        if len(children) == 1:
+            labels[children[0]] = labels[key]
+    return labels
 
 
 def _read_hierarchy(table: Table, spec: StatementTotals) -> _Hierarchy:

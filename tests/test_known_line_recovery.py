@@ -124,7 +124,10 @@ def test_l_diversity_groups_by_the_joint_vector_and_the_listed_band():
     [
         ([100, -200, 0], [300.0, -600.0, 0.1], 1.0),
         ([100, -200, 0], [300.0, 600.0, 90.0], 0.0),
-        ([0, 0], [7.0, 7.0], 1.0),
+        ([0, 0], [7.0, 7.0], 0.0),
+        ([2, 3, 5], [0.0, 0.0, 0.0], 0.0),
+        ([1e308, 2], [1e-308, 1.0], 0.0),
+        ([1e308, 1e307], [1e-300, 1e-301], 1.0),
         ([0.005, 0.015], [0.050, 0.147], 1.0),
         ([1e308, 0.01], [5e307, 3.0], 0.0),
         ([100, 200, 0], [300.0, 600.0, 0.9], 1.0),
@@ -137,18 +140,53 @@ def test_recovery_counts_signed_values_zeros_and_the_original_unit(before, after
 
     original = dict(enumerate(before))
     share, flagged = known_line_recovery(
-        original, dict(enumerate(after)), dict.fromkeys(original, 0)
+        original, dict(enumerate(after)), dict.fromkeys(original, 0), {key: key for key in original}
     )
     assert share == expected
     assert flagged == (expected >= 0.5)
 
 
+def _ledger(rows):
+    return pd.DataFrame(rows, columns=["line", "parent", "amount"])
+
+
+@pytest.mark.parametrize(
+    ("rows", "leaves", "share"),
+    [
+        # One known zero gives away both totals above it, although the other leaf has a ratio.
+        (
+            [
+                ("total", None, 100),
+                ("upper", "total", 0),
+                ("lower", "upper", 0),
+                ("zero", "lower", 0),
+                ("other", "total", 100),
+            ],
+            {3: 10.0, 4: 200.0},
+            0.5,
+        ),
+        ([("total", None, 0), ("zero", "total", 0)], {1: 7.0}, 1.0),
+    ],
+)
+def test_a_known_zero_gives_away_the_totals_above_it(monkeypatch, rows, leaves, share):
+    def draw(table, spec, hierarchy, context, purpose):
+        leaf_keys = [key for key in hierarchy.lines if key not in hierarchy.children]
+        return dict(zip(leaf_keys, leaves.values(), strict=True))
+
+    monkeypatch.setattr("oblitus.statement_totals._draw_leaves", draw)
+    result = Anonymizer(seed=4).apply(_ledger(rows), _plan())
+    assert result.utility.statement_totals.worst_known_line_recovered_share == share
+    assert result.protection.level is ProtectionLevel.AT_RISK
+
+
 def test_a_statement_whose_recovery_was_not_measured_is_a_problem():
+    from oblitus.evaluation.statement_utility import StatementUtility
     from oblitus.protection import _statement_problems
 
-    assert _statement_problems(_plan(), None) == [
-        "amount: recovery from a known line was not measured"
-    ]
+    for unmeasured in (None, StatementUtility()):
+        assert _statement_problems(_plan(), unmeasured) == [
+            "amount: recovery from a known line was not measured"
+        ]
 
 
 def test_an_estimate_at_the_tolerance_counts_as_recovered():
@@ -156,7 +194,9 @@ def test_an_estimate_at_the_tolerance_counts_as_recovered():
 
     original = dict(enumerate([-2.8, 15.4, -5.5, -2.4]))
     released = dict(enumerate([5.6, -31.0, 10.9, 4.7]))
-    share, flagged = known_line_recovery(original, released, dict.fromkeys(original, 0))
+    share, flagged = known_line_recovery(
+        original, released, dict.fromkeys(original, 0), {key: key for key in original}
+    )
     assert share == 1.0
     assert flagged == 1
 
@@ -164,7 +204,7 @@ def test_an_estimate_at_the_tolerance_counts_as_recovered():
 def test_interval_counts_match_direct_known_line_attacks():
     import random
 
-    from oblitus.statement_proportionality import _tolerance, _worst_recovery
+    from oblitus.statement_proportionality import _recovered_by_ratio, _tolerance
 
     generator = random.Random(19)
     for _ in range(100):
@@ -177,8 +217,7 @@ def test_interval_counts_match_direct_known_line_attacks():
                 for other, (original, released) in enumerate(zip(before, after, strict=True))
                 if other != index
             )
-            / (len(before) - 1)
             for index in range(len(before))
             if before[index] != 0 and after[index] != 0
         )
-        assert _worst_recovery(before, after, 0.01) == expected
+        assert _recovered_by_ratio(before, after, 0.01) == expected
