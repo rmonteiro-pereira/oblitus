@@ -602,6 +602,10 @@ class Anonymizer:
 
 
 def _check_plan_invariants(plan: AnonymizationPlan) -> AnonymizationPlan:
+    """Return a validated copy of the plan to run.
+
+    The model is mutable, so a plan that was valid when loaded can be edited before it runs.
+    """
     try:
         return AnonymizationPlan.model_validate(plan.model_dump(warnings=False))
     except ValidationError as error:

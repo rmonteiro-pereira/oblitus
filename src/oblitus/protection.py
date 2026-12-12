@@ -522,8 +522,7 @@ def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | N
     assert plan.statement_totals is not None
     return [
         f"{plan.statement_totals.amount}: in {statement.flagged_statements} statement(s) "
-        "one true line can recover at least half the other lines: worst recovered share "
-        f"{statement.worst_known_line_recovered_share:.1%}; "
-        "at least half of the other lines are recoverable within 1% or monetary rounding; "
+        "one true line can recover at least half the other lines within 1% or monetary "
+        f"rounding: worst recovered share {statement.worst_known_line_recovered_share:.1%}; "
         "raise relative_scale or absolute_scale"
     ]

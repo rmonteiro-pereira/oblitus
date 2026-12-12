@@ -259,14 +259,6 @@ class AnonymizationPlan(BaseModel):
         ]
         return list(dict.fromkeys([*self.quasi_identifiers, *microaggregated]))
 
-    def check_invariants(self) -> None:
-        """Raise ValidationError when edits made after loading broke the plan's own rules.
-
-        The model is mutable, so a plan that was valid when loaded can be changed before it
-        runs. Validating a copy of its fields applies every rule a load applies.
-        """
-        type(self).model_validate(self.model_dump())
-
     def action_for(self, column: str) -> ColumnAction | None:
         """Return the action planned for a column, or None when it is left alone."""
         for action in self.actions:

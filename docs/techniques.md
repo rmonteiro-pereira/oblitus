@@ -108,7 +108,7 @@ sharing the release. Review the public chart columns and the
 | `line`, `parent` | One unique line code per statement and its parent code. Use integer or text codes and leave the parent blank for a root. Several roots are allowed. |
 | `sign` | Optional column with `1` or `-1` on each row. A root's sign is ignored. Omitting the column adds the amounts as written, including negative amounts. |
 | `by` | Optional integer or text group column. Each group has its own hierarchy and secret factor. A row key, when required, must still be unique across the entire input. |
-| `relative_scale` | Standard deviation of normal noise in the log of each leaf's multiplicative factor. Default `0.5`, at least `0.001`: with less, every line is its original times the secret factor and one known line gives the rest away. A release whose lines all stay within 1% of one multiple of their originals is `at_risk`, and the problem says to raise `relative_scale`. |
+| `relative_scale` | Standard deviation of normal noise in the log of each leaf's multiplicative factor. Default `0.5`, at least `0.001`: with less, every line is its original times the secret factor and one known line gives the rest away. A release is `at_risk` when one known line recovers at least half the other lines of its statement; see [protection](protection.md). |
 | `absolute_scale` | Standard deviation of additive leaf noise in the input units. Default `1.0`. It also perturbs zero leaves and may change signs near zero. |
 | `log_scale` | The secret factor is drawn uniformly in log units from `-log_scale` to `+log_scale`, then exponentiated. Default `4.0`. |
 
@@ -125,6 +125,8 @@ non-root lines whose share of their root total changed by strictly less than 5% 
 relative to their original share. Lines with zero original shares or zero root totals are
 skipped. `size_rank_correlation` is Spearman correlation on absolute amounts, including totals,
 averaged over statements by line count. Statistics with no comparable lines are `null`.
+`worst_known_line_recovered_share` is the largest share of a statement's other lines that one
+known line recovers, and `flagged_statements` counts the statements where it is at least half.
 
 ## One-way or reversible
 

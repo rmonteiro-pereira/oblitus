@@ -33,11 +33,12 @@ Each target line defines an interval of inverse ratios that recover it. Sorting 
 inverse ratios and accumulating interval counts finds the worst anchor in O(n log n) time
 and O(n) memory per statement, including negative values and rounding boundaries. The report
 includes the worst recovered share and number of flagged statements, without original
-amounts or ratios. This replaces the median-ratio spread rule: one outlier cannot hide
-recovery of the remaining lines or recovery through monetary rounding. The plan also
-requires `relative_scale` of at least `0.001`. Statement invariants (anonymization only, a throwaway key) are checked again
-when a plan runs, because the plan model can be edited after loading. Execution uses the
-validated copy, including normalized enum values assigned as strings.
+amounts or ratios.
+
+The plan also requires `relative_scale` of at least `0.001`. Statement invariants (anonymization
+only, a throwaway key) are checked again when a plan runs, because the plan model can be edited
+after loading. Execution uses the validated copy, including normalized enum values assigned as
+strings.
 
 ## Consequences
 
