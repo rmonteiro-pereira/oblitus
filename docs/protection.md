@@ -382,7 +382,8 @@ Columns without an action are left unchanged. A plan is checked before anything 
 A missing column, an unknown technique, an unknown parameter, or a linking technique in
 an anonymization plan raises `PlanError`. The plan's own rules are checked again when it runs,
 so a plan edited in Python after loading, such as a statement plan switched to
-pseudonymization, raises `PlanError` too.
+pseudonymization, raises `PlanError` too. Execution and `result.plan` use a validated copy,
+with enum strings normalized. The result no longer holds the caller's mutable plan object.
 
 The table-level fields, all optional, are `k_anonymity_method` (`local_suppression` or
 `mondrian`), `range_style` (`range` or `midpoint`), `hierarchies`, `joint_microaggregation`,
@@ -543,11 +544,17 @@ and still let someone who knows their own records follow those records:
   (requires the `ner` extra). Review the result for missed names, supplier names and other
   identifying details, and replace them with generic account labels before applying the
   statement plan.
-- **Statement lines that stay proportional.** When the leaf noise is negligible next to the
-  secret scale, each released line is its original times one factor. The release is then
-  `at_risk` with a problem that says to raise `relative_scale`: anyone who knows one true line
-  divides it out and recovers the others. The check compares each statement's released and
-  original amounts and flags the statement when every ratio is within 1% of the median ratio.
+- **Statement amounts recoverable from one known line.** Every complete statement is
+  checked before sampling. The check tries each nonzero known line with a nonzero release,
+  divides out its ratio and counts the other signed amounts recovered within 1% or by
+  rounding to their original monetary unit. The unit uses the original decimal precision,
+  never finer than cents; integers use unit 1. Zero originals count only when the estimate
+  rounds to zero. If the worst known line recovers at least half the other lines in any
+  statement, the release cannot be `anonymized`. A total and its only matching leaf always
+  trigger this rule. Increase `relative_scale` or `absolute_scale`, or reconsider whether
+  releasing that statement is appropriate. The statement report includes
+  `worst_known_line_recovered_share` and `flagged_statements`, without original amounts or
+  ratios. A single ratio outlier does not hide recovery of other lines.
 - **Ratios and outside amounts can reveal scale.** The secret scale cancels from ratios.
   Someone who knows a true line amount can divide it by that line's released share to estimate
   a true total. Public bounds on the scale also constrain the likely original total, and

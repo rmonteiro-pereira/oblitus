@@ -2,7 +2,7 @@
 
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from graphlib import CycleError, TopologicalSorter
 from typing import Any
 
@@ -12,6 +12,7 @@ from oblitus.engines import add_keyed_uniforms, collect
 from oblitus.errors import PlanError
 from oblitus.evaluation.statement_utility import StatementUtility, measure_statement_utility
 from oblitus.plan import StatementTotals
+from oblitus.statement_proportionality import known_line_recovery
 from oblitus.table import Table
 from oblitus.techniques.context import TechniqueContext
 from oblitus.techniques.numeric_expressions import as_number, standard_normal
@@ -75,7 +76,14 @@ def release_statement(
             output = table.lookup(table.row_identity, values, nw.Float64)
             table.replace(spec.amount, output)
             groups = {key: line.group for key, line in hierarchy.lines.items()}
-            return measure_statement_utility(original, values, hierarchy.roots, groups)
+            recovery, flagged = known_line_recovery(
+                {key: line.amount for key, line in hierarchy.lines.items()}, values, groups
+            )
+            return replace(
+                measure_statement_utility(original, values, hierarchy.roots, groups),
+                worst_known_line_recovered_share=recovery,
+                flagged_statements=flagged,
+            )
     raise PlanError(
         f"{spec.amount}: could not draw finite statement amounts different from all original values"
     )

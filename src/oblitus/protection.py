@@ -36,9 +36,9 @@ from oblitus.evaluation.disclosure import joint_linkage_rate, linkage_rate
 from oblitus.evaluation.dominance import dominant_segments, keeps_original_units
 from oblitus.evaluation.inference import confident_inferences
 from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
+from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
-from oblitus.statement_proportionality import proportional_statements
 from oblitus.techniques import Technique, TechniqueFamily
 from oblitus.techniques.rescaling import SHAPE_KEEPING_METHODS
 
@@ -134,6 +134,7 @@ def assess_protection(
     privacy: PrivacyReport,
     sample: AlignedSample,
     released_table: WorkingFrame,
+    statement: StatementUtility | None = None,
 ) -> ProtectionAssessment:
     """Return the protection level an applied plan reached.
 
@@ -157,7 +158,7 @@ def assess_protection(
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
-        + proportional_statements(plan, original, released)
+        + _statement_problems(plan, statement)
     )
 
     if untreated:
@@ -512,4 +513,17 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
         f"averaging a person's rows recovers the true value; set by={plan.entity_column!r}"
         for action in plan.actions
         if action.technique == "randomized_response" and "by" not in action.params
+    ]
+
+
+def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | None) -> list[str]:
+    if statement is None or not statement.flagged_statements:
+        return []
+    assert plan.statement_totals is not None
+    return [
+        f"{plan.statement_totals.amount}: in {statement.flagged_statements} statement(s) "
+        "one true line can recover at least half the other lines: worst recovered share "
+        f"{statement.worst_known_line_recovered_share:.1%}; "
+        "at least half of the other lines are recoverable within 1% or monetary rounding; "
+        "raise relative_scale or absolute_scale"
     ]

@@ -206,8 +206,10 @@ def test_protection_is_assessed_for_each_table():
     results = _apply_many(Engine.PANDAS, plans)
 
     assert set(results) == {"customers", "orders"}
-    assert results["customers"].plan is plans["customers"]
-    assert results["orders"].plan is plans["orders"]
+    assert results["customers"].plan == plans["customers"]
+    assert results["customers"].plan is not plans["customers"]
+    assert results["orders"].plan == plans["orders"]
+    assert results["orders"].plan is not plans["orders"]
     for result in results.values():
         assert result.protection.level.value == "pseudonymized"
 

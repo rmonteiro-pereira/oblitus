@@ -1,56 +1,72 @@
-"""Detect a statement release that is its original amounts times one common factor.
+"""Measure recovery of complete statements from a single known line."""
 
-Leaf noise that is negligible next to the secret scale leaves every released line at the same
-multiple of its original. The scale then hides the size of the statement but not its shape:
-anyone who knows one true line divides it out and recovers every other line. This check runs
-on the released amounts, so it holds whatever settings produced them.
-"""
-
-import pandas as pd
-
-from oblitus.plan import AnonymizationPlan
-
-# Released amounts this close to one multiple of the originals count as proportional. Below
-# it the remaining differences are rounding-sized for a recipient who knows one true line.
-PROPORTIONAL_TOLERANCE = 0.01
+import math
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from decimal import Decimal
+from typing import Any
 
 
-def proportional_statements(
-    plan: AnonymizationPlan, original: pd.DataFrame, released: pd.DataFrame
-) -> list[str]:
-    """Describe the problem when released statements are near multiples of their originals."""
-    statement = plan.statement_totals
-    if statement is None:
-        return []
-    before = pd.to_numeric(original[statement.amount], errors="coerce")
-    after = pd.to_numeric(released[statement.amount], errors="coerce")
-    groups = _statement_groups(original, statement.by)
-    proportional = sum(
-        _is_proportional(before[members], after[members])
-        for members in groups.groupby(groups, dropna=False).groups.values()
+def known_line_recovery(
+    original: dict[Any, Any], released: dict[Any, float], groups: dict[Any, Any]
+) -> tuple[float, int]:
+    """Return the worst recovered share of other lines and the flagged statement count."""
+    statements: dict[Any, list[Any]] = defaultdict(list)
+    for key, group in groups.items():
+        statements[group].append(key)
+    worst = 0.0
+    flagged = 0
+    for members in statements.values():
+        before = [float(original[key]) for key in members]
+        after = [released[key] for key in members]
+        precision = max(-int(Decimal(str(original[key])).as_tuple().exponent) for key in members)
+        unit = 10.0 ** -min(2, max(0, precision))
+        share = _worst_recovery(before, after, unit)
+        worst = max(worst, share)
+        flagged += share >= 0.5
+    return worst, flagged
+
+
+def _recovers(before: float, estimate: float, unit: float) -> bool:
+    if before != 0 and abs(estimate - before) <= abs(before) * 0.01:
+        return True
+    return round(estimate / unit) == round(before / unit)
+
+
+def _worst_recovery(before: list[float], after: list[float], unit: float) -> float:
+    if len(before) < 2:
+        return 0.0
+    # Inverse ratios make each target's recoverable estimates a single interval.
+    anchors = sorted(
+        original / released
+        for original, released in zip(before, after, strict=True)
+        if original != 0 and released != 0 and math.isfinite(original / released)
     )
-    if proportional == 0:
-        return []
-    return [
-        f"{statement.amount}: in {proportional} statement(s) the released amounts are within "
-        f"{PROPORTIONAL_TOLERANCE:.0%} of one multiple of the originals, so anyone who knows "
-        "one true line can recover the others; raise relative_scale"
-    ]
+    if not anchors:
+        return 0.0
+    changes = [0] * (len(anchors) + 1)
+    for original, released in zip(before, after, strict=True):
+        start, stop = _recovering_anchors(original, released, unit, anchors)
+        changes[start] += 1
+        changes[stop] -= 1
+    recovered = 0
+    maximum = 0
+    for change in changes[:-1]:
+        recovered += change
+        maximum = max(maximum, recovered - 1)
+    return maximum / (len(before) - 1)
 
 
-def _statement_groups(original: pd.DataFrame, by: str | None) -> pd.Series:
-    if by is None:
-        return pd.Series(0, index=original.index)
-    return original[by]
-
-
-def _is_proportional(before: pd.Series, after: pd.Series) -> bool:
-    comparable = (before != 0) & before.notna() & after.notna()
-    if comparable.sum() < 2:
-        return False
-    ratios = after[comparable] / before[comparable]
-    typical = ratios.median()
-    if typical == 0 or not pd.notna(typical):
-        return False
-    spread = ((ratios - typical).abs() / abs(typical)).max()
-    return bool(spread <= PROPORTIONAL_TOLERANCE)
+def _recovering_anchors(
+    original: float, released: float, unit: float, anchors: list[float]
+) -> tuple[int, int]:
+    if released == 0:
+        return (0, len(anchors)) if _recovers(original, 0, unit) else (0, 0)
+    relative_tolerance = abs(original) * 0.01
+    monetary_original = round(original / unit) * unit
+    lower = min(original - relative_tolerance, monetary_original - unit / 2)
+    upper = max(original + relative_tolerance, monetary_original + unit / 2)
+    bounds = sorted((lower / released, upper / released))
+    # A tie at a rounding boundary counts as recovered, so floating-point error never hides one.
+    slack = 1e-9 * max(abs(bounds[0]), abs(bounds[1]))
+    return bisect_left(anchors, bounds[0] - slack), bisect_right(anchors, bounds[1] + slack)

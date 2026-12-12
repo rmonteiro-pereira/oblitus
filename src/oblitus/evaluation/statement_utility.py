@@ -10,12 +10,14 @@ from scipy.stats import spearmanr
 
 @dataclass(frozen=True, slots=True)
 class StatementUtility:
-    """Relative changes in non-root line shares and Spearman correlation of line sizes."""
+    """Statement share and rank fidelity, plus complete-statement known-line recovery."""
 
     share_moved_less_than_5_percent: float | None = None
     share_moved_less_than_10_percent: float | None = None
     lines_compared_for_share: int = 0
     size_rank_correlation: float | None = None
+    worst_known_line_recovered_share: float = 0.0
+    flagged_statements: int = 0
 
 
 def measure_statement_utility(

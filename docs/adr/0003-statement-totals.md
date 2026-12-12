@@ -19,10 +19,25 @@ rejects the entire draw, including its derived totals.
 
 Leaf noise that is negligible next to the scale leaves every line at one multiple of its
 original, so the secret scale alone would hide nothing from someone who knows one line. The
-protection check compares released and original amounts per statement and reports `at_risk`
-when all ratios lie within 1% of their median. The plan also requires `relative_scale` of at
-least `0.001`. Statement invariants (anonymization only, a throwaway key) are checked again
-when a plan runs, because the plan model can be edited after loading.
+protection check evaluates every complete statement while original and released amounts are
+aligned, without sampling. For each usable known line (nonzero original and release), it
+estimates every other original by dividing out that line's released-to-original ratio.
+Recovery means signed error within 1%, or rounding to the original at the statement's
+monetary unit. The unit follows the original decimal precision, capped at cents; integer
+amounts use unit 1. Zero originals count as recovered only when the estimate rounds to zero.
+The worst known line determines the share, excluding itself. Any statement with at least
+half of its other lines recovered prevents an `anonymized` verdict. In particular, a total
+and its only matching leaf always fail this check.
+
+Each target line defines an interval of inverse ratios that recover it. Sorting the known
+inverse ratios and accumulating interval counts finds the worst anchor in O(n log n) time
+and O(n) memory per statement, including negative values and rounding boundaries. The report
+includes the worst recovered share and number of flagged statements, without original
+amounts or ratios. This replaces the median-ratio spread rule: one outlier cannot hide
+recovery of the remaining lines or recovery through monetary rounding. The plan also
+requires `relative_scale` of at least `0.001`. Statement invariants (anonymization only, a throwaway key) are checked again
+when a plan runs, because the plan model can be edited after loading. Execution uses the
+validated copy, including normalized enum values assigned as strings.
 
 ## Consequences
 

@@ -60,11 +60,11 @@ def enforce_plan_targets(released: WorkingFrame, plan: AnonymizationPlan) -> Enf
         changed += columns
 
     if plan.enforce_l_diversity:
-        # Public structure columns stay in the grouping, because the released groups include
-        # them, but they are never blanked.
+        # Every released quasi-identifier can distinguish groups, even when it cannot be
+        # blanked. Only the permitted columns may be changed to merge those groups.
         diverse = enforce_l_diversity(
             released,
-            plan.quasi_identifiers,
+            plan.released_quasi_identifiers,
             plan.sensitive_attributes,
             plan.l_target,
             blankable=quasi_identifiers,

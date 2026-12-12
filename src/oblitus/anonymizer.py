@@ -91,6 +91,7 @@ class AnonymizationResult:
     """The anonymized table plus how private and how faithful it is.
 
     `data` is the same kind of table the plan was applied to: pandas, Polars, DuckDB or Spark.
+    `plan` is the validated copy used for execution, with edited enum strings normalized.
     """
 
     data: Any
@@ -207,8 +208,10 @@ class Anonymizer:
 
         Privacy is measured on the whole table by the engine that holds it. Utility and
         the value-by-value protection checks run on at most `MAX_SAMPLE_ROWS` rows,
-        the same rows of the original and the released table.
+        the same rows of the original and the released table. Known-line recovery uses every
+        complete statement before sampling.
         """
+        plan = _check_plan_invariants(plan)
         self.validate(frame, plan)
         context = self._context(throwaway_key=_is_anonymization(plan), vault=vault)
         return self._apply_validated(frame, plan, context)
@@ -235,6 +238,7 @@ class Anonymizer:
         level comes from the same checks: the whole-table ones read the released file lazily, and
         the value-by-value ones run on the same keyed sample.
         """
+        plan = _check_plan_invariants(plan)
         self.validate(scan_table(source), plan)
         context = self._context(throwaway_key=_is_anonymization(plan), vault=vault)
 
@@ -271,6 +275,7 @@ class Anonymizer:
         release. Protection is assessed on each table on its own, and then on the tables joined
         on every column they release with the same codes, which can make a table `at_risk`.
         """
+        plans = {name: _check_plan_invariants(plan) for name, plan in plans.items()}
         self._validate_many(frames, plans)
         anonymizing = self._context(throwaway_key=True, vault=vault)
         pseudonymizing = self._context(vault=vault)
@@ -315,7 +320,12 @@ class Anonymizer:
                 compare_tables(sample.original, sample.released), statement_totals=statement
             ),
             protection=assess_protection(
-                plan, self._techniques, privacy_after, sample, released_table
+                plan,
+                self._techniques,
+                privacy_after,
+                sample,
+                released_table,
+                statement,
             ),
         )
 
@@ -362,7 +372,7 @@ class Anonymizer:
 
     def validate(self, frame: Any, plan: AnonymizationPlan) -> None:
         """Raise PlanError when a plan cannot run on this table."""
-        _check_plan_invariants(plan)
+        plan = _check_plan_invariants(plan)
         columns = column_names(frame)
         problems = [
             problem
@@ -591,9 +601,9 @@ class Anonymizer:
         )
 
 
-def _check_plan_invariants(plan: AnonymizationPlan) -> None:
+def _check_plan_invariants(plan: AnonymizationPlan) -> AnonymizationPlan:
     try:
-        plan.check_invariants()
+        return AnonymizationPlan.model_validate(plan.model_dump(warnings=False))
     except ValidationError as error:
         reasons = "; ".join(str(problem["msg"]) for problem in error.errors())
         raise PlanError(f"the plan no longer passes its own validation: {reasons}") from error

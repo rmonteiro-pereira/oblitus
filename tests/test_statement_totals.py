@@ -72,7 +72,8 @@ def test_negligible_leaf_noise_under_a_large_scale_is_not_anonymized(
     result = _anonymizer().apply(income_statement, plan)
     assert result.protection.level is ProtectionLevel.AT_RISK
     assert any(
-        "one true line can recover the others" in problem and "raise relative_scale" in problem
+        "one true line can recover at least half the other lines" in problem
+        and "raise relative_scale" in problem
         for problem in result.protection.problems
     )
     assert not any("nearest value" in problem for problem in result.protection.problems)
@@ -258,6 +259,8 @@ def test_statement_utility_compares_released_shares_and_absolute_size_ranks():
         "share_moved_less_than_10_percent": 1.0,
         "lines_compared_for_share": 2,
         "size_rank_correlation": 1.0,
+        "worst_known_line_recovered_share": 0.0,
+        "flagged_statements": 0,
     }
 
 
