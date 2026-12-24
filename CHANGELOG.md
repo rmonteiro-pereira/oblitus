@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+**Upgrade if you share tables labelled `anonymized`:** `pip install --upgrade oblitus`
+
+Every version from 0.2.0 to 1.1.1 can give that label to a table whose numbers are still almost
+equal to the originals, when a column is treated with `round_numeric`, `top_bottom_code`, narrow
+`bin_numeric` bands or `microaggregate`. The default plan used two of these. After upgrading:
+
+- Run `oblitus propose` again for plans that `propose` wrote under anonymization with statistical
+  fidelity. An old plan file keeps its old techniques.
+- Run `oblitus apply` again for tables already shared, and compare the labels. A plan that reached
+  `anonymized` before can now be `at_risk`; `apply` then still writes the table, lists the reasons
+  and exits with code 3, which stops a script that checks exit codes.
+- Set `OBLITUS_SECRET_KEY` if you pass `--seed`, and `entity_column` when one person has several
+  rows.
+
+### Changes
 
 - Anonymize hierarchical statements with per-line noise, a fresh secret scale and signed
   totals recomputed from the released amounts. Plans can declare public structure, and
@@ -31,11 +47,11 @@
   not count, nor do values that many people share when the plan has an `entity_column`.
 - Noise or a perturbation drawn from a `seed` without a secret key is `at_risk`, because anyone who
   guesses the seed can undo it.
-- **The default result changes.** Under anonymization with statistical fidelity, `propose` now adds Gaussian noise to incomes and
-  to numbers distinct in nearly every row. It used to average incomes in groups of five and round
-  the others to three significant figures, which left nearly every value readable. The
-  column's total, mean and standard deviation stay the same; single values and the means of small
-  groups move, by the amounts in docs/protection.md.
+- **The default result changes.** Under anonymization with statistical fidelity, `propose` now adds
+  Gaussian noise to incomes and to numbers distinct in nearly every row. It used to average
+  incomes in groups of five and round the others to three significant figures, which left nearly
+  every value readable. The column's total, mean and standard deviation stay the same; single
+  values and the means of small groups move, by the amounts in docs/protection.md.
 
 ## 1.1.1
 
