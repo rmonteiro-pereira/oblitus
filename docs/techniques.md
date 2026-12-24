@@ -139,15 +139,16 @@ by about 15% since last year, for companies whose proportions differ a lot:
 
 | `relative_scale` | Operating margin moved (median) | Profit or loss kept its side | Company recognised from its accounts | Company recognised from the four section totals | Other amounts within 10%, knowing five |
 |---|---|---|---|---|---|
-| 0.05 | 1.2 pp | 99% | 100% | 75% | 92% |
-| 0.1 | 2.4 pp | 97% | 100% | 68% | 63% |
-| 0.3 | 6.7 pp | 86% | 100% | 34% | 23% |
-| 0.5 | 12.0 pp | 79% | 100% | 18% | 14% |
-| 1.0 | 24.8 pp | 70% | 91% | 9% | 7% |
+| 0.05 | 1.3 pp | 99% | 100% | 74% | 92% |
+| 0.1 | 2.8 pp | 96% | 100% | 67% | 62% |
+| 0.2 | 5.4 pp | 91% | 100% | 46% | 34% |
+| 0.3 | 8.1 pp | 84% | 100% | 33% | 23% |
+| 0.5 | 12.7 pp | 79% | 100% | 19% | 14% |
+| 1.0 | 26.0 pp | 69% | 88% | 9% | 7% |
 
 - **How different the companies are matters.** With similar proportions, as in one sector, the
-  default recognises 77% of the companies from their accounts and 8% from the totals, and `1.0`
-  recognises 26% and 6%.
+  default recognises 75% of the companies from their accounts and 8% from the totals, and `1.0`
+  recognises 27% and 6%.
 - **No strength is good at both.** Noise that keeps the margin useful leaves most companies
   recognisable to someone who holds last year's statements. At the default, one statement in five
   changes from profit to loss or back.
@@ -155,6 +156,10 @@ by about 15% since last year, for companies whose proportions differ a lot:
   and publish the section totals. The margin stays as it is in the table and the company is much
   harder to recognise. Applying it to a file that has only the totals moves the margin much more,
   because each total then takes the noise of one line instead of averaging many.
+- **Choose the strength for the reader.** Keep the default to hide amounts. Use `0.2` when the
+  margin matters more: it moves about 5 points instead of 13, and about a third of the amounts can
+  be estimated within 10%. The reasons are in the
+  [decision record](adr/0003-statement-totals.md#the-default-strength).
 - **For a demonstration, prefer invented statements.** Use [synthetic data](synthesis.md) when
   the reader needs a plausible statement rather than facts about a real company.
 

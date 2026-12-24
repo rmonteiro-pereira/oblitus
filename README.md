@@ -21,6 +21,19 @@ tables that contain personal data. It:
 ![The noise explorer for one column: metric tiles, the original against released distribution,
 and how far each record moved](https://raw.githubusercontent.com/rmonteiro-pereira/oblitus/main/docs/images/noise-explorer-light.png)
 
+> [!WARNING]
+> **Do not rely on the `anonymized` label for columns treated with `round_numeric` or
+> `top_bottom_code`.** In every version up to 1.1.1, and on `main` until the fix is merged, a
+> release can get that label while most values in those columns are still equal or almost equal
+> to the originals. On 2,000 salaries, clipping with the default limits left 98% of them within
+> 1% of the original. `bin_numeric` with very narrow bands and `microaggregate` on a large table
+> have the same problem.
+>
+> `propose` uses `round_numeric` for numbers with a different value in nearly every row, and
+> `microaggregate` for incomes, under anonymization with statistical fidelity. Until the fix, edit
+> those columns in the plan to use wide `bin_numeric` bands or `gaussian_noise`, or choose
+> `privacy` fidelity, and compare the released values with the originals before sharing.
+
 ## Features and algorithms
 
 | Area | What is implemented |
