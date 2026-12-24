@@ -84,7 +84,19 @@ def test_without_a_person_column_the_release_says_it_was_not_checked(months):
     assert "warning: salary: the plan names no entity_column" in result.describe()
 
 
-def test_a_plan_with_a_person_column_needs_no_warning():
+def test_noise_per_row_below_the_limit_warns_with_the_measured_share():
+    result = Anonymizer(secret_key=KEY).apply(_payroll(12), _plan())
+    assert result.protection.level is ProtectionLevel.ANONYMIZED
+    warning = "warning: salary: people have several rows, and averaging them gives 36% of the 2,000"
+    assert warning in result.describe()
+
+
+def test_one_row_per_person_needs_no_warning():
+    result = Anonymizer(secret_key=KEY).apply(_payroll(1), _plan())
+    assert "warning:" not in result.describe()
+
+
+def test_noise_shared_by_a_person_needs_no_warning():
     result = Anonymizer(secret_key=KEY).apply(_payroll(12), _plan(by="person"))
     assert "warning:" not in result.describe()
 

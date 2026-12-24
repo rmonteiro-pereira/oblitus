@@ -91,8 +91,11 @@ within 1% of the released one:
 
 | Rows per person | Noise per row | Noise with `by` |
 |---|---|---|
-| 12 months | 36% | 16% |
+| 12 months | 36%, `anonymized` with a warning | 16% |
 | 60 months | 66%, so `at_risk` | 17% |
+
+The column fails at half of the people. Below that, noise or rounding without `by` keeps its label,
+and `apply` prints a warning with the measured share.
 
 Pseudonymization proposals are unchanged. CSV files are read with ISO dates parsed as dates.
 

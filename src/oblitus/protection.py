@@ -39,7 +39,7 @@ from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
 from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
-from oblitus.readable_values import NUMBER_KINDS, readable_columns
+from oblitus.readable_values import NUMBER_KINDS, averaging_warnings, readable_columns
 from oblitus.techniques import Technique, TechniqueFamily
 from oblitus.techniques.rescaling import SHAPE_KEEPING_METHODS
 
@@ -197,7 +197,7 @@ def assess_protection(
         reached = level is not ProtectionLevel.IDENTIFIABLE
     caveats = list(_CAVEATS) if level is ProtectionLevel.ANONYMIZED else []
     caveats += _rescaling_caveats(plan)
-    caveats += _unmeasured_averages(plan, techniques)
+    caveats += _averaging_caveats(plan, techniques, people)
     if plan.statement_totals is not None:
         caveats.append(
             "Public account labels link the same lines across releases. Known real amounts "
@@ -395,15 +395,22 @@ def _rescaling_caveats(plan: AnonymizationPlan) -> list[str]:
     ]
 
 
-def _unmeasured_averages(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:
-    if plan.entity_column is not None or plan.protection is not Protection.ANONYMIZATION:
+def _averaging_caveats(
+    plan: AnonymizationPlan, techniques: Mapping[str, Technique], people: AlignedSample
+) -> list[str]:
+    if plan.protection is not Protection.ANONYMIZATION:
         return []
     columns = [
         action.column
         for action in plan.actions
-        if techniques[action.technique].family is TechniqueFamily.NOISE
-        or action.technique == "round_numeric"
+        if action.params.get("by") is None
+        and (
+            techniques[action.technique].family is TechniqueFamily.NOISE
+            or action.technique == "round_numeric"
+        )
     ]
+    if plan.entity_column is not None:
+        return averaging_warnings(plan, columns, people)
     if not columns:
         return []
     return [

@@ -47,7 +47,9 @@ equal to the originals, when a column is treated with `round_numeric`, `top_bott
   not count, nor do values that many people share when the plan has an `entity_column`.
 - With an `entity_column`, the label also compares each person's average over their rows with the
   true one, because noise drawn for every row cancels there. Without one, a release with noise or
-  rounding prints a warning that this was not checked.
+  rounding prints a warning that this was not checked. The limit is half of the people: noise per
+  row on 12 monthly salaries gives away 36% of the averages and stays `anonymized`, with a warning
+  that states the share.
 - `gaussian_noise` takes `by`: half of the noise's variance is then shared by the rows of one
   person, so averaging them does not remove it. `propose` sets it under anonymization.
 - `oblitus apply` prints the warnings that belong to a release, which were only in the report.

@@ -5,6 +5,9 @@ A released value within 1% of its original is as good as the original. Two check
 - each person's rows together, since noise drawn for every row cancels in their average.
 """
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 
@@ -81,9 +84,58 @@ def _readable_rows(
 def _readable_averages(
     plan: AnonymizationPlan, action: ColumnAction, sample: AlignedSample
 ) -> str | None:
+    worst = _worst_averages(plan, action.column, sample)
+    if worst is None or worst.share < _CLOSE_VALUES_LIMIT:
+        return None
+    return (
+        f"{action.column}: averaging each person's rows after {action.technique} gives "
+        f"{worst.describe()}; use gaussian_noise with by={plan.entity_column!r}, wider bands, "
+        "or one row per person"
+    )
+
+
+def averaging_warnings(
+    plan: AnonymizationPlan, columns: Sequence[str], people: AlignedSample
+) -> list[str]:
+    """Say how much averaging gives away in `columns`, where that is below the limit.
+
+    `columns` are the ones whose rows were changed independently, such as noise without `by`.
+    """
+    warnings = []
+    for column in columns:
+        worst = _worst_averages(plan, column, people)
+        if worst is None or worst.share >= _CLOSE_VALUES_LIMIT:
+            continue
+        warnings.append(
+            f"{column}: people have several rows, and averaging them gives {worst.describe()}; "
+            f"more rows per person give away more. gaussian_noise with by={plan.entity_column!r} "
+            "keeps noise in the average"
+        )
+    return warnings
+
+
+@dataclass(frozen=True, slots=True)
+class _ReadableAverages:
+    """How many of the people with at least `minimum` rows have a readable average."""
+
+    share: float
+    people: int
+    minimum: int
+
+    def describe(self) -> str:
+        return (
+            f"{self.share:.0%} of the {self.people:,} people with {self.minimum} or more rows "
+            f"within {_CLOSE_VALUE:.0%} of their true average"
+        )
+
+
+def _worst_averages(
+    plan: AnonymizationPlan, column: str, sample: AlignedSample
+) -> _ReadableAverages | None:
+    """The group of people whose averages are most readable, or None when nobody repeats."""
     if plan.entity_column is None:
         return None
-    values = _present_values(sample, action.column)
+    values = _present_values(sample, column)
     by_person = values.groupby(sample.original[plan.entity_column].loc[values.index])
     averages = by_person.mean()
     rows = by_person.size()
@@ -92,17 +144,15 @@ def _readable_averages(
     # A value many people have, such as an age, points at none of them.
     holders = averages["before"].map(averages["before"].value_counts())
     readable = _is_close(averages) & (holders < plan.k_target)
-    for minimum in _row_counts_to_judge(rows):
-        judged = rows >= minimum
-        share = float(readable[judged].mean())
-        if share >= _CLOSE_VALUES_LIMIT:
-            return (
-                f"{action.column}: averaging each person's rows after {action.technique} gives "
-                f"{share:.0%} of the {int(judged.sum()):,} people with {minimum} or more rows "
-                f"within {_CLOSE_VALUE:.0%} of their true average; use gaussian_noise with "
-                f"by={plan.entity_column!r}, wider bands, or one row per person"
-            )
-    return None
+    groups = [
+        _ReadableAverages(
+            share=float(readable[rows >= minimum].mean()),
+            people=int((rows >= minimum).sum()),
+            minimum=minimum,
+        )
+        for minimum in _row_counts_to_judge(rows)
+    ]
+    return max(groups, key=lambda group: group.share)
 
 
 def _row_counts_to_judge(rows: pd.Series) -> list[int]:
