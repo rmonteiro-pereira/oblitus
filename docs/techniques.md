@@ -127,6 +127,9 @@ skipped. `size_rank_correlation` is Spearman correlation on absolute amounts, in
 averaged over statements by line count. Statistics with no comparable lines are `null`.
 `worst_known_line_recovered_share` is the largest share of a statement's other lines that one
 known line recovers, and `flagged_statements` counts the statements where it is at least half.
+`recognised_statements_share` is the share of released statements whose proportions match their own
+original best, or `null` with fewer than 20 statements to compare. The example above has one
+statement, so it writes the release, reports `at_risk` and exits with code 3.
 
 ### Use against disclosure
 

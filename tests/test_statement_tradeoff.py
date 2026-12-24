@@ -41,9 +41,8 @@ def test_close_estimates_count_amounts_within_ten_percent_of_the_truth():
 
 
 def test_the_default_strength_hides_amounts_but_not_the_company():
-    """The limit stated in docs/protection.md: the proportions between accounts name the company."""
     tradeoff = measure_tradeoff(0.5, companies=30, seed=3)
-    assert tradeoff.level is ProtectionLevel.ANONYMIZED
+    assert tradeoff.level is ProtectionLevel.AT_RISK
     assert tradeoff.recognised_by_accounts > 0.9
     assert tradeoff.recognised_by_totals < 0.5
     assert tradeoff.close_estimates < 0.25

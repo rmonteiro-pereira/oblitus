@@ -10,9 +10,9 @@ from scipy.stats import spearmanr
 
 @dataclass(frozen=True, slots=True)
 class StatementUtility:
-    """Statement share and rank fidelity, plus complete-statement known-line recovery.
+    """Statement share and rank fidelity, known-line recovery and recognition by shape.
 
-    The two recovery fields are None when recovery was not measured.
+    The last three fields are None when they were not measured.
     """
 
     share_moved_less_than_5_percent: float | None = None
@@ -21,6 +21,7 @@ class StatementUtility:
     size_rank_correlation: float | None = None
     worst_known_line_recovered_share: float | None = None
     flagged_statements: int | None = None
+    recognised_statements_share: float | None = None
 
 
 def measure_statement_utility(

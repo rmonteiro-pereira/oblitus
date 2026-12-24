@@ -15,8 +15,10 @@
   and blanks only the permitted quasi-identifiers, and the privacy
   report lists `diversity_quasi_identifiers`.
 - `benchmarks/statement_tradeoff.py` measures what a released income statement is still good for
-  and what it gives away. The documentation now says that the proportions between accounts can
-  name the company even when the release is labelled `anonymized`.
+  and what it gives away.
+- A statement is no longer labelled `anonymized` when the proportions between its lines still name
+  the company, or when that cannot be measured because there are fewer than 20 statements. Such a
+  release is `at_risk`, and `oblitus apply` still writes it and exits with code 3.
 
 ## 1.1.1
 
