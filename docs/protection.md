@@ -569,9 +569,10 @@ and still let someone who knows their own records follow those records:
   look for the one with the same proportions. The check matches each released statement to the
   originals by the proportions of its leaves, using at most 1,000 evenly spaced statements. More
   than 10% matched to their own original prevents an `anonymized` level. Fewer than 20 statements
-  with the same lines cannot be measured, so a statement released alone is always `at_risk`.
+  with the same lines cannot be measured, so a statement released alone is never `anonymized`.
   The report includes `recognised_statements_share`. The default `relative_scale` stays at `0.5`,
-  because raising it to `1.0` still leaves 91% of the companies recognisable in the invented data.
+  because no strength in the measured range solves this: with 60 invented companies, `1.0` still
+  leaves 91% recognisable when their proportions differ a lot and 26% when they are similar.
   See [use against disclosure](techniques.md#use-against-disclosure).
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer

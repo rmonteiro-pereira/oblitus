@@ -135,7 +135,7 @@ statement, so it writes the release, reports `at_risk` and exits with code 3.
 
 `uv run python -m benchmarks.statement_tradeoff` releases invented statements at several
 strengths and measures both sides. With 60 companies, 40 accounts each, and accounts that changed
-by about 15% since last year:
+by about 15% since last year, for companies whose proportions differ a lot:
 
 | `relative_scale` | Operating margin moved (median) | Profit or loss kept its side | Company recognised from its accounts | Company recognised from the four section totals | Other amounts within 10%, knowing five |
 |---|---|---|---|---|---|
@@ -145,11 +145,16 @@ by about 15% since last year:
 | 0.5 | 12.0 pp | 79% | 100% | 18% | 14% |
 | 1.0 | 24.8 pp | 70% | 91% | 9% | 7% |
 
-- **No strength is good at both.** Noise that keeps the margin useful leaves the company
+- **How different the companies are matters.** With similar proportions, as in one sector, the
+  default recognises 77% of the companies from their accounts and 8% from the totals, and `1.0`
+  recognises 26% and 6%.
+- **No strength is good at both.** Noise that keeps the margin useful leaves most companies
   recognisable to someone who holds last year's statements. At the default, one statement in five
   changes from profit to loss or back.
-- **Publish fewer lines.** Dropping the accounts and keeping the section totals leaves the margin
-  as it is in the table and makes the company much harder to recognise.
+- **Publish fewer lines.** Apply the technique to the whole statement first, then drop the accounts
+  and publish the section totals. The margin stays as it is in the table and the company is much
+  harder to recognise. Applying it to a file that has only the totals moves the margin much more,
+  because each total then takes the noise of one line instead of averaging many.
 - **For a demonstration, prefer invented statements.** Use [synthetic data](synthesis.md) when
   the reader needs a plausible statement rather than facts about a real company.
 

@@ -31,6 +31,10 @@ KNOWN_LINES = 5
 CLOSE_ESTIMATE = 0.10
 # Standard deviation of the change of each account since last year, in log units.
 YEARLY_CHANGE = 0.15
+# Standard deviation, in log units, of each account between companies. The smaller one stands for
+# companies of one sector, whose accounts have nearly the same proportions.
+DIFFERENT_COMPANIES = 0.65
+SIMILAR_COMPANIES = 0.3
 
 # Code, sign in the operating result, and typical amount of one account.
 _SECTIONS = (("REV", 1, 9_000), ("SVC", 1, 5_000), ("OPS", -1, 8_000), ("ADM", -1, 4_500))
@@ -38,7 +42,6 @@ _SECTION_CODES = [code for code, _, _ in _SECTIONS]
 _REVENUE_SECTIONS = ("REV", "SVC")
 _RESULT = "NET"
 _ACCOUNTS_PER_SECTION = 10
-_COMPANY_SPREAD = 0.65
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,13 +59,16 @@ class Tradeoff:
 
 
 def invented_statements(
-    companies: int, seed: int, yearly_change: float = YEARLY_CHANGE
+    companies: int,
+    seed: int,
+    yearly_change: float = YEARLY_CHANGE,
+    company_spread: float = DIFFERENT_COMPANIES,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return the statements of this year and of last year, with the same companies and accounts."""
     rng = np.random.default_rng(seed)
     shape = (companies, len(_SECTIONS), _ACCOUNTS_PER_SECTION)
     typical = np.array([amount for _, _, amount in _SECTIONS])[None, :, None]
-    this_year = typical * np.exp(rng.normal(0, _COMPANY_SPREAD, shape))
+    this_year = typical * np.exp(rng.normal(0, company_spread, shape))
     last_year = this_year * np.exp(rng.normal(0, yearly_change, shape))
     return _statement_rows(this_year), _statement_rows(last_year)
 
@@ -108,9 +114,10 @@ def measure_tradeoff(
     companies: int = COMPANIES,
     seed: int = 0,
     yearly_change: float = YEARLY_CHANGE,
+    company_spread: float = DIFFERENT_COMPANIES,
 ) -> Tradeoff:
     """Release the statements once and compare them with the originals."""
-    original, last_year = invented_statements(companies, seed, yearly_change)
+    original, last_year = invented_statements(companies, seed, yearly_change, company_spread)
     key = f"statement-tradeoff-{seed}".encode()
     anonymizer = Anonymizer(seed=seed, throwaway_key_source=lambda: key)
     result = anonymizer.apply(original, release_plan(relative_scale))
@@ -179,9 +186,12 @@ def close_estimates(before: pd.DataFrame, after: pd.DataFrame, seed: int) -> flo
     return float(np.concatenate(hits).mean())
 
 
-def average_tradeoff(relative_scale: float) -> Tradeoff:
+def average_tradeoff(relative_scale: float, company_spread: float) -> Tradeoff:
     """Average several invented sets, keeping the least protected verdict."""
-    runs = [measure_tradeoff(relative_scale, seed=seed) for seed in range(REPEATS)]
+    runs = [
+        measure_tradeoff(relative_scale, seed=seed, company_spread=company_spread)
+        for seed in range(REPEATS)
+    ]
     return Tradeoff(
         relative_scale=relative_scale,
         margin_error=median(run.margin_error for run in runs),
@@ -198,13 +208,20 @@ def average_tradeoff(relative_scale: float) -> Tradeoff:
 
 
 def main() -> None:
+    print("Companies with very different proportions\n")
+    _print_table(DIFFERENT_COMPANIES)
+    print("\nCompanies with similar proportions\n")
+    _print_table(SIMILAR_COMPANIES)
+
+
+def _print_table(company_spread: float) -> None:
     print(
         "| relative_scale | margin moved | side kept | margin rank "
         "| recognised by accounts | by totals | close | level |"
     )
     print("|---|---|---|---|---|---|---|---|")
     for strength in STRENGTHS:
-        row = average_tradeoff(strength)
+        row = average_tradeoff(strength, company_spread)
         print(
             f"| {row.relative_scale} | {row.margin_error * 100:.1f} pp "
             f"| {row.result_side_kept:.0%} | {row.margin_rank_correlation:.2f} "

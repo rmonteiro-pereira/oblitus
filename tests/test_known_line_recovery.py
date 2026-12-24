@@ -178,6 +178,7 @@ def test_a_known_zero_gives_away_the_totals_above_it(monkeypatch, rows, leaves, 
     result = Anonymizer(seed=4).apply(_ledger(rows), _plan())
     assert result.utility.statement_totals.worst_known_line_recovered_share == share
     assert result.protection.level is ProtectionLevel.AT_RISK
+    assert any("one true line" in issue for issue in result.protection.problems)
 
 
 def test_a_statement_whose_recovery_was_not_measured_is_a_problem():
