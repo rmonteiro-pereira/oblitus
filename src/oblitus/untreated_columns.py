@@ -4,16 +4,15 @@ The detector judges a column by its name and a sample of its values. Under anony
 three kinds of column it leaves untreated would still single out rows, so the proposal
 handles them after reading the whole table:
 - a text column that groups rows like an account or card number gets fresh codes;
-- a timestamp or number with a different value in nearly every row is generalized: to the
-  day and three significant figures, which keep its distribution, or to the year and quintile
-  bands under privacy fidelity;
+- a timestamp or number with a different value in nearly every row is treated: a
+  timestamp to the day and a number under noise, which keeps its mean and spread, or to the
+  year and quintile bands under privacy fidelity;
 - a column with few distinct values joins the quasi-identifiers, so k-anonymity covers the
   same columns the protection report counts when it looks for unique rows.
 
 Pseudonymization plans pass through unchanged, since the key holder may need the values.
 """
 
-import math
 from typing import Any
 
 import narwhals as nw
@@ -28,9 +27,9 @@ from oblitus.identifying_columns import (
 from oblitus.plan import AnonymizationPlan, ColumnAction, Fidelity, Protection
 from oblitus.protection import DISCRETE_LIMIT
 
-# A fingerprint number keeps three significant figures, which leaves its distribution intact;
-# privacy fidelity puts it in quintile bands instead, few enough for k-anonymity to cover.
-_STATISTICAL_SIGNIFICANT_FIGURES = 3
+# Privacy fidelity puts a fingerprint number in quintile bands, few enough for k-anonymity to
+# cover. Rounding would not do for the other fidelity: fine steps leave the value readable, and
+# coarse ones leave the few largest values alone on their step.
 _PRIVACY_BINS = 5
 # The unit a fingerprint timestamp keeps.
 _DATE_UNIT = {Fidelity.STATISTICAL: "day", Fidelity.PRIVACY: "year"}
@@ -88,20 +87,17 @@ def _generalize_fingerprints(plan: AnonymizationPlan, frame: WorkingFrame) -> An
         rows = present[column]
         if rows < FINGERPRINT_MIN_ROWS or distinct[column] / rows < FINGERPRINT_SHARE:
             continue
-        actions.append(_generalizing_action(plan, frame, column, schema[column]))
-    generalized = [action for action in actions if action is not None]
-    plan = _with_actions(plan, generalized)
+        actions.append(_generalizing_action(plan, column, schema[column]))
+    plan = _with_actions(plan, actions)
     if plan.fidelity is not Fidelity.PRIVACY:
         return plan
     # Years and quintile bands leave few distinct values, so these columns now single
     # out rows together with the other quasi-identifiers and k-anonymity must cover them.
-    added = [action.column for action in generalized]
+    added = [action.column for action in actions]
     return plan.model_copy(update={"quasi_identifiers": [*plan.quasi_identifiers, *added]})
 
 
-def _generalizing_action(
-    plan: AnonymizationPlan, frame: WorkingFrame, column: str, dtype: Any
-) -> ColumnAction | None:
+def _generalizing_action(plan: AnonymizationPlan, column: str, dtype: Any) -> ColumnAction:
     if dtype in (nw.Datetime, nw.Date):
         unit = _DATE_UNIT[plan.fidelity]
         return ColumnAction(
@@ -117,19 +113,10 @@ def _generalizing_action(
             params={"bins": _PRIVACY_BINS, "strategy": "quantile"},
             reason="distinct in nearly every row: quintile bands",
         )
-    typical = first_row(frame.select(nw.col(column).abs().median().alias("typical")))["typical"]
-    if typical is None or typical == 0:
-        return None
-    figures = _STATISTICAL_SIGNIFICANT_FIGURES
-    decimals = figures - 1 - math.floor(math.log10(typical))
     return ColumnAction(
         column=column,
-        technique="round_numeric",
-        params={"decimals": decimals},
-        reason=(
-            f"distinct in nearly every row: rounded to {figures} significant figures of a "
-            "typical value, so much smaller values may round to zero"
-        ),
+        technique="gaussian_noise",
+        reason="distinct in nearly every row: noise of a tenth of the column's spread",
     )
 
 

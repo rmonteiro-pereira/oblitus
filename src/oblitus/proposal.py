@@ -163,8 +163,10 @@ _ANONYMIZATION_RULES: dict[DataCategory, dict[Fidelity, Rule]] = {
         _PRIVACY: Rule("round_numeric", {"decimals": 1}, "about ten kilometres"),
     },
     DataCategory.INCOME: {
+        # Five neighbouring incomes are nearly equal in a large table, so their mean would give
+        # each of them away.
         _STATISTICAL: Rule(
-            "microaggregate", {"group_size": 5}, "each value shared by five people; mean kept"
+            "gaussian_noise", note="noise of a tenth of the spread; mean and spread kept"
         ),
         _PRIVACY: Rule("bin_numeric", {"bins": 5, "strategy": "quantile"}, "income quintiles"),
     },

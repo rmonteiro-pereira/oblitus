@@ -25,6 +25,13 @@
   3 for plans that reached `anonymized` before.
 - `round_numeric` columns get the same nearest-value check as noise. Light rounding, which leaves
   most values nearest to their own original, is now `at_risk` instead of `anonymized`.
+- A treated number with at least half of its values still within 1% of the original is `at_risk`
+  too, whatever the technique. `top_bottom_code`, which changes only the extremes, narrow
+  `bin_numeric` bands and `microaggregate` on a large table used to pass. Values that many people
+  share, such as ages, and quasi-identifiers do not count.
+- Under anonymization with statistical fidelity, `propose` now adds Gaussian noise to incomes and
+  to numbers distinct in nearly every row. It used to average incomes in groups of five and round
+  the others to three significant figures, which left nearly every value readable.
 
 ## 1.1.1
 

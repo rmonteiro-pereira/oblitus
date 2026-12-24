@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 import narwhals as nw
+import numpy as np
 import pandas as pd
 
 from oblitus.detection.named_entities import NamedEntityBackend, load_named_entity_backend
@@ -65,6 +66,17 @@ _REPEATED_ROWS_LIMIT = 0.1
 # Share of a direct identifier's cells that may coincide with the original by chance,
 # such as a random fake email that happens to exist.
 _SURVIVING_LIMIT = 0.01
+
+# A released number this close to its original, in relative terms, is still the original to a
+# reader. The column fails when at least half of its values are.
+_CLOSE_VALUE = 0.01
+_CLOSE_VALUES_LIMIT = 0.5
+
+# Shuffled values belong to another row, and a randomized response may be a lie by design.
+_TECHNIQUES_WITHOUT_A_CLOSE_VALUE = {"shuffle", "randomized_response"}
+
+# The labels `bin_numeric` writes, such as `[20, 30)`.
+_BAND_LABEL = r"^\[(.+), (.+)[\])]$"
 
 _CAVEATS = (
     "Columns the detector did not flag were not treated; review the scan.",
@@ -167,6 +179,7 @@ def assess_protection(
         + _independent_draws(plan)
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
+        + _barely_changed_columns(plan, original, released)
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
         + _recognisable_statement(plan, techniques, original, released)
@@ -444,6 +457,57 @@ def _relinkable_columns(
                 "add noise or generalize"
             )
     return problems
+
+
+def _barely_changed_columns(
+    plan: AnonymizationPlan, original: pd.DataFrame, released: pd.DataFrame
+) -> list[str]:
+    problems = []
+    for action in plan.actions:
+        column = action.column
+        # Rows share a quasi-identifier's value on purpose, and k-anonymity counts how many do.
+        if (
+            action.technique in _TECHNIQUES_WITHOUT_A_CLOSE_VALUE
+            or column in plan.quasi_identifiers
+        ):
+            continue
+        if pd.api.types.infer_dtype(original[column], skipna=True) not in _NUMBER_KINDS:
+            continue
+        close = _close_value_share(plan, original, column, released[column])
+        if close >= _CLOSE_VALUES_LIMIT:
+            problems.append(
+                f"{column}: after {action.technique}, {close:.0%} of the values are still within "
+                f"{_CLOSE_VALUE:.0%} of the original, so a reader sees them almost exactly; "
+                "use wider bands or coarser rounding"
+            )
+    return problems
+
+
+def _close_value_share(
+    plan: AnonymizationPlan, original: pd.DataFrame, column: str, released: pd.Series
+) -> float:
+    """Share of the present values released almost exactly, not counting ones many people share."""
+    before = pd.to_numeric(original[column], errors="coerce").astype(float)
+    lowest, highest = _released_range(released)
+    present = before.notna() & lowest.notna() & highest.notna()
+    if not present.any():
+        return 0.0
+    farthest = np.maximum((lowest - before).abs(), (highest - before).abs())
+    close = farthest <= _CLOSE_VALUE * before.abs()
+    people = _contributors(plan, original).groupby(before).nunique()
+    common = before.map(people) >= plan.k_target
+    return float((close & ~common)[present].mean())
+
+
+def _released_range(released: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """The lowest and highest number each released cell can stand for; a band has two ends."""
+    if pd.api.types.infer_dtype(released, skipna=True) in _NUMBER_KINDS:
+        number = pd.to_numeric(released, errors="coerce").astype(float)
+        return number, number
+    ends = released.astype("string").str.extract(_BAND_LABEL)
+    lowest = pd.to_numeric(ends[0], errors="coerce").astype(float)
+    highest = pd.to_numeric(ends[1], errors="coerce").astype(float)
+    return lowest, highest
 
 
 def _perturbed_columns(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:

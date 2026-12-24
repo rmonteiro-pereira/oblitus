@@ -28,15 +28,14 @@ def _propose(frame: pd.DataFrame, fidelity: Fidelity):
     return Anonymizer(seed=1).propose(frame, protection=Protection.ANONYMIZATION, fidelity=fidelity)
 
 
-def test_statistical_fidelity_keeps_the_year_and_three_significant_figures():
+def test_statistical_fidelity_keeps_the_year_and_the_spread_of_the_numbers():
     plan = _propose(_customers(), Fidelity.STATISTICAL)
 
     # An event date is a quasi-identifier, so it keeps the year, not the day.
     assert plan.action_for("signup").technique == "truncate_date"
     assert plan.action_for("signup").params == {"unit": "year"}
     assert "signup" in plan.quasi_identifiers
-    # A typical spend near 100 keeps whole units: three significant figures.
-    assert plan.action_for("spend").params == {"decimals": 0}
+    assert plan.action_for("spend").technique == "gaussian_noise"
     assert {"plan", "newsletter"} <= set(plan.quasi_identifiers)
 
 
@@ -57,6 +56,15 @@ def test_the_default_proposal_reaches_anonymization_on_fingerprint_columns(fidel
 
     assert result.protection.problems == []
     assert result.protection.level is ProtectionLevel.ANONYMIZED
+
+
+def test_the_default_proposal_does_not_leave_incomes_readable():
+    income = np.random.default_rng(1).lognormal(8, 0.6, ROWS).round(2)
+    frame = pd.DataFrame({"income": income})
+
+    result = Anonymizer(seed=1).apply(frame, _propose(frame, Fidelity.STATISTICAL))
+
+    assert result.protection.problems == []
 
 
 def test_pseudonymization_proposals_leave_fingerprint_columns_alone():

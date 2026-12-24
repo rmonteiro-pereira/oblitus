@@ -117,13 +117,13 @@ and amounts are shortened here:
 | | customer_id | full_name | email | signup_date | age | monthly_spend |
 |---|---|---|---|---|---|---|
 | Before | 6242 | Barbara Sanchez | alexandererica@example.net | 2024-07-01 15:20:42 | 33 | 100.98131 |
-| After | ID-0177 | Donna Boyle | jamiecameron@example.net | 2022-01-01 | [55, 60) | 83.0 |
+| After | ID-0528 | Victoria Smith | clarkjames@example.org | 2022-01-01 | [50, 55) | 31.83194 |
 
 - The identifiers are replaced: fresh codes for the ID and voucher, random fakes for name,
   email and CPF.
 - The signup date keeps only its year, because an event date singles people out together
-  with their other details. Amounts are rounded to three significant figures, because a value
-  distinct in every row would single the row out.
+  with their other details. Amounts get noise of a tenth of their spread, because a
+  value distinct in every row would single the row out.
 - Ages are put in five-year bands, and local suppression blanks the cells that would still
   make a row unique: about one age in eight on this table.
 - The rows come back in a fresh random order, so the "after" row is a different customer:
