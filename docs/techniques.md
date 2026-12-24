@@ -155,6 +155,10 @@ by about 15% since last year, for companies whose proportions differ a lot:
   and publish the section totals. The margin stays as it is in the table and the company is much
   harder to recognise. Applying it to a file that has only the totals moves the margin much more,
   because each total then takes the noise of one line instead of averaging many.
+- **Choose the strength for the reader.** Keep the default to hide amounts. Use `0.2` when the
+  margin matters more: it moves about 5 points instead of 14, and about a third of the amounts can
+  be estimated within 10%. The reasons are in the
+  [decision record](adr/0003-statement-totals.md#the-default-strength).
 - **For a demonstration, prefer invented statements.** Use [synthetic data](synthesis.md) when
   the reader needs a plausible statement rather than facts about a real company.
 
