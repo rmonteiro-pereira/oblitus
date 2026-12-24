@@ -439,7 +439,7 @@ def _relinkable_columns(
         limit = 1 / plan.k_target
         if rate > limit + _LINKAGE_TOLERANCE:
             problems.append(
-                f"{column}: {rate:.0%} of {int(both.sum()):,} compared noisy values "
+                f"{column}: {rate:.0%} of {int(both.sum()):,} compared values "
                 f"lead back to their record by nearest value, more than 1 in {plan.k_target}; "
                 "add noise or generalize"
             )
@@ -450,7 +450,9 @@ def _perturbed_columns(plan: AnonymizationPlan, techniques: Mapping[str, Techniq
     columns = [
         action.column
         for action in plan.actions
+        # A lightly rounded value is still the nearest one to its original.
         if techniques[action.technique].family in _PERTURBING_FAMILIES
+        or action.technique == "round_numeric"
     ]
     if plan.statement_totals is not None:
         columns.append(plan.statement_totals.amount)

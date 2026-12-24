@@ -23,6 +23,8 @@
   is also `at_risk` when the public columns name the rows, as a chart of accounts does. This
   includes tables with one row per public day or store, so `oblitus apply` can now exit with code
   3 for plans that reached `anonymized` before.
+- `round_numeric` columns get the same nearest-value check as noise. Light rounding, which leaves
+  most values nearest to their own original, is now `at_risk` instead of `anonymized`.
 
 ## 1.1.1
 
