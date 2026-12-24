@@ -29,9 +29,13 @@
   too, whatever the technique. `top_bottom_code`, which changes only the extremes, narrow
   `bin_numeric` bands and `microaggregate` on a large table used to pass. Values that many people
   share, such as ages, and quasi-identifiers do not count.
-- Under anonymization with statistical fidelity, `propose` now adds Gaussian noise to incomes and
+- Noise or a perturbation drawn from a `seed` without a secret key is `at_risk`, because anyone who
+  guesses the seed can undo it.
+- **The default result changes.** Under anonymization with statistical fidelity, `propose` now adds Gaussian noise to incomes and
   to numbers distinct in nearly every row. It used to average incomes in groups of five and round
-  the others to three significant figures, which left nearly every value readable.
+  the others to three significant figures, which left nearly every value readable. The
+  column's total, mean and standard deviation stay the same; single values and the means of small
+  groups move, by the amounts in docs/protection.md.
 
 ## 1.1.1
 

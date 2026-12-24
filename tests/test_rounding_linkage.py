@@ -4,6 +4,8 @@ import pytest
 
 from oblitus import AnonymizationPlan, Anonymizer, ColumnAction, ProtectionLevel
 
+KEY = "readable-numbers-test-key-0123456789"
+
 
 def _round(base: int, columns: tuple[str, ...] = ("salary",)):
     rng = np.random.default_rng(1)
@@ -23,11 +25,18 @@ def test_light_rounding_leads_back_to_the_record(base):
     assert any("salary" in issue and "nearest value" in issue for issue in protection.problems)
 
 
-def _treat_salaries(technique: str, **params):
-    people = pd.DataFrame({"salary": np.random.default_rng(1).lognormal(8, 0.6, 2_000).round(2)})
+def _salaries() -> pd.Series:
+    return pd.Series(np.random.default_rng(1).lognormal(8, 0.6, 2_000).round(2))
+
+
+def _treat(people: pd.DataFrame, technique: str, secret_key: str | None = KEY, **params):
     action = ColumnAction(column="salary", technique=technique, params=params)
     plan = AnonymizationPlan(fidelity="statistical", actions=[action])
-    return Anonymizer(seed=1).apply(people, plan).protection
+    return Anonymizer(secret_key=secret_key, seed=1).apply(people, plan).protection
+
+
+def _treat_salaries(technique: str, **params):
+    return _treat(pd.DataFrame({"salary": _salaries()}), technique, **params)
 
 
 @pytest.mark.parametrize(
@@ -53,6 +62,24 @@ def test_values_a_reader_still_sees_are_not_anonymized(technique, params, share)
 )
 def test_values_a_reader_cannot_see_can_be_anonymized(technique, params):
     assert _treat_salaries(technique, **params).level is ProtectionLevel.ANONYMIZED
+
+
+def test_salaries_stored_as_text_are_compared_too():
+    people = pd.DataFrame({"salary": _salaries().astype(str)})
+    assert _treat(people, "top_bottom_code").level is ProtectionLevel.AT_RISK
+
+
+def test_monthly_rows_of_one_person_do_not_make_a_salary_common():
+    monthly = pd.DataFrame({"salary": np.repeat(_salaries().to_numpy(), 12)})
+    problems = _treat(monthly, "top_bottom_code").problems
+    assert any("98% of the values are still within 1%" in problem for problem in problems)
+
+
+def test_noise_from_a_seed_alone_is_not_anonymized():
+    people = pd.DataFrame({"salary": _salaries()})
+    protection = _treat(people, "gaussian_noise", secret_key=None)
+    assert protection.level is ProtectionLevel.AT_RISK
+    assert "anyone who guesses the seed can undo it" in protection.problems[0]
 
 
 def _treat_ages(people: pd.DataFrame, entity_column: str | None = None) -> list[str]:

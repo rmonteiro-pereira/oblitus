@@ -70,6 +70,10 @@ _SURVIVING_LIMIT = 0.01
 # A released number this close to its original, in relative terms, is still the original to a
 # reader. The column fails when at least half of its values are.
 _CLOSE_VALUE = 0.01
+
+# In a column that varies little, such as body temperature, everyone is within 1% of everyone
+# else, so there the distance is also held to this share of the column's standard deviation.
+_CLOSE_SHARE_OF_SPREAD = 0.05
 _CLOSE_VALUES_LIMIT = 0.5
 
 # Shuffled values belong to another row, and a randomized response may be a lie by design.
@@ -157,12 +161,15 @@ def assess_protection(
     sample: AlignedSample,
     released_table: WorkingFrame,
     statement: StatementUtility | None = None,
+    *,
+    noise_is_public: bool = False,
 ) -> ProtectionAssessment:
     """Return the protection level an applied plan reached.
 
     `released_table` is the whole released table, for the checks that count rows.
     `sample` holds the same rows of the original and the released table, for the checks
-    that compare values.
+    that compare values. `noise_is_public` says the random draws came from a seed alone,
+    which anyone can try.
     """
     original = sample.original
     released = sample.released
@@ -180,6 +187,7 @@ def assess_protection(
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _barely_changed_columns(plan, original, released)
+        + (_removable_noise(plan, techniques) if noise_is_public else [])
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
         + _recognisable_statement(plan, techniques, original, released)
@@ -471,8 +479,6 @@ def _barely_changed_columns(
             or column in plan.quasi_identifiers
         ):
             continue
-        if pd.api.types.infer_dtype(original[column], skipna=True) not in _NUMBER_KINDS:
-            continue
         close = _close_value_share(plan, original, column, released[column])
         if close >= _CLOSE_VALUES_LIMIT:
             problems.append(
@@ -493,10 +499,22 @@ def _close_value_share(
     if not present.any():
         return 0.0
     farthest = np.maximum((lowest - before).abs(), (highest - before).abs())
-    close = farthest <= _CLOSE_VALUE * before.abs()
-    people = _contributors(plan, original).groupby(before).nunique()
-    common = before.map(people) >= plan.k_target
-    return float((close & ~common)[present].mean())
+    spread = float(before[present].std(ddof=0))
+    tolerance = np.minimum(_CLOSE_VALUE * before.abs(), _CLOSE_SHARE_OF_SPREAD * spread)
+    close = farthest <= tolerance
+    return float((close & ~_shared_by_many(plan, original, before))[present].mean())
+
+
+def _shared_by_many(
+    plan: AnonymizationPlan, original: pd.DataFrame, values: pd.Series
+) -> pd.Series:
+    """Which rows hold a value that enough different people have, so it points at nobody."""
+    if plan.entity_column is None and values.nunique() > DISCRETE_LIMIT:
+        # Without an entity column, repeats may be one person's monthly rows. Only a column with
+        # few distinct values, such as an age, is common enough to be sure.
+        return pd.Series(False, index=values.index)
+    people = _contributors(plan, original).groupby(values).nunique()
+    return values.map(people) >= plan.k_target
 
 
 def _released_range(released: pd.Series) -> tuple[pd.Series, pd.Series]:
@@ -505,9 +523,19 @@ def _released_range(released: pd.Series) -> tuple[pd.Series, pd.Series]:
         number = pd.to_numeric(released, errors="coerce").astype(float)
         return number, number
     ends = released.astype("string").str.extract(_BAND_LABEL)
-    lowest = pd.to_numeric(ends[0], errors="coerce").astype(float)
-    highest = pd.to_numeric(ends[1], errors="coerce").astype(float)
+    number = pd.to_numeric(released.astype("string"), errors="coerce").astype(float)
+    lowest = pd.to_numeric(ends[0], errors="coerce").astype(float).fillna(number)
+    highest = pd.to_numeric(ends[1], errors="coerce").astype(float).fillna(number)
     return lowest, highest
+
+
+def _removable_noise(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:
+    return [
+        f"{action.column}: {action.technique} was drawn from a seed without a secret key, so "
+        "anyone who guesses the seed can undo it; set a secret key or leave the seed out"
+        for action in plan.actions
+        if techniques[action.technique].family in _PERTURBING_FAMILIES
+    ]
 
 
 def _perturbed_columns(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:

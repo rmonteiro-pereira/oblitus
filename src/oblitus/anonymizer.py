@@ -146,6 +146,7 @@ class Anonymizer:
             )
         self._secret_key = secret_key if secret_key is not None else secrets.token_bytes(32)
         self._randomness_key = _randomness_key(secret_key, seed)
+        self._noise_is_public = secret_key is None and seed is not None
         self._sample_key = hashlib.sha256(self._randomness_key + b"|evaluation sample").digest()
         self._seed = seed
         self._locale = locale
@@ -326,6 +327,7 @@ class Anonymizer:
                 sample,
                 released_table,
                 statement,
+                noise_is_public=self._noise_is_public,
             ),
         )
 

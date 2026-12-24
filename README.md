@@ -142,7 +142,7 @@ from oblitus import Anonymizer, Fidelity, Protection
 
 # Parse dates, so the plan treats signup_date as a timestamp rather than text.
 customers = pd.read_csv("customers.csv", parse_dates=["signup_date"])
-anonymizer = Anonymizer(secret_key="replace-with-a-long-random-secret", seed=42, locale="pt_BR")
+anonymizer = Anonymizer(secret_key="replace-with-a-long-random-secret", locale="pt_BR")
 
 for finding in anonymizer.scan(customers):
     print(finding.column, finding.category, finding.confidence, finding.evidence)
@@ -181,8 +181,8 @@ In Python, `generate_key(sources)` returns the key and a report, and
 ## Command line
 
 All commands take `--seed N` (reproducible noise and synthesis; with a secret key the
-noise is reproducible only for the key's holder, with a seed alone anyone who knows the
-seed can recompute it) and `--locale` (Faker
+noise is reproducible only for the key's holder; with a seed alone anyone who guesses the
+seed can undo it, so the release is `at_risk`) and `--locale` (Faker
 locale for fake values, such as `pt_BR`; default `en_US`). Tables can be `.csv` or
 `.parquet`, read and written with Polars.
 

@@ -9,6 +9,7 @@ from oblitus.cli import main
 from oblitus.synthesis import load_schema
 
 ROWS = 2000
+KEY = "fingerprint-columns-test-key-0123456789"
 
 
 def _customers() -> pd.DataFrame:
@@ -50,7 +51,7 @@ def test_privacy_fidelity_keeps_the_year_and_quintile_bands_under_k_anonymity():
 @pytest.mark.parametrize("fidelity", list(Fidelity))
 def test_the_default_proposal_reaches_anonymization_on_fingerprint_columns(fidelity):
     frame = _customers()
-    anonymizer = Anonymizer(seed=1)
+    anonymizer = Anonymizer(secret_key=KEY, seed=1)
 
     result = anonymizer.apply(frame, _propose(frame, fidelity))
 
@@ -58,11 +59,17 @@ def test_the_default_proposal_reaches_anonymization_on_fingerprint_columns(fidel
     assert result.protection.level is ProtectionLevel.ANONYMIZED
 
 
-def test_the_default_proposal_does_not_leave_incomes_readable():
-    income = np.random.default_rng(1).lognormal(8, 0.6, ROWS).round(2)
-    frame = pd.DataFrame({"income": income})
+def _heights_and_temperatures(rng: np.random.Generator) -> dict[str, np.ndarray]:
+    return {"height_cm": rng.normal(170, 10, ROWS), "temperature": rng.normal(36.6, 0.4, ROWS)}
 
-    result = Anonymizer(seed=1).apply(frame, _propose(frame, Fidelity.STATISTICAL))
+
+@pytest.mark.parametrize("column", ["income", "height_cm", "temperature"])
+def test_the_default_proposal_does_not_leave_numbers_readable(column):
+    rng = np.random.default_rng(1)
+    columns = {"income": rng.lognormal(8, 0.6, ROWS).round(2), **_heights_and_temperatures(rng)}
+    frame = pd.DataFrame({column: columns[column]})
+
+    result = Anonymizer(secret_key=KEY, seed=1).apply(frame, _propose(frame, Fidelity.STATISTICAL))
 
     assert result.protection.problems == []
 
