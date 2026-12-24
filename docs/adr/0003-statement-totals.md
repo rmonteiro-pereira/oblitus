@@ -52,16 +52,16 @@ companies. A low number would then promise more than it proves.
 
 `relative_scale` stays at `0.5`. No strength up to `0.5` hides which company a full statement
 belongs to, so the default is chosen for what it does change: how many amounts someone who knows
-five lines gets within 10%, against how far the operating margin moves. Averages of six sets of 60
-invented companies whose proportions differ a lot (`benchmarks/statement_tradeoff.py`):
+five lines gets within 10%, against how far the operating margin moves. This is what
+`benchmarks/statement_tradeoff.py` prints for companies whose proportions differ a lot:
 
 | `relative_scale` | Amounts within 10% | Margin moved (median) | Profit or loss changed side |
 |---|---|---|---|
-| 0.1 | 62% | 2.6 pp | 4% |
-| 0.2 | 34% | 5.3 pp | 9% |
+| 0.1 | 62% | 2.8 pp | 4% |
+| 0.2 | 34% | 5.4 pp | 9% |
 | 0.3 | 23% | 8.1 pp | 16% |
-| 0.5 | 14% | 13.7 pp | 21% |
-| 1.0 | 7% | 27.8 pp | 31% |
+| 0.5 | 14% | 12.7 pp | 21% |
+| 1.0 | 7% | 26.0 pp | 31% |
 
 Someone who does not choose a strength has not said that the margin matters, and the option exists
 to hide amounts, so the default keeps them hidden. `0.2` suits a reader who needs the margin and

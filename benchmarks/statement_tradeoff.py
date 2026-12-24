@@ -25,7 +25,7 @@ from oblitus import AnonymizationPlan, Anonymizer, StatementTotals
 
 STRENGTHS = (0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0)
 COMPANIES = 60
-REPEATS = 3
+REPEATS = 6
 KNOWN_LINES = 5
 CLOSE_ESTIMATE = 0.10
 # Standard deviation of the change of each account since last year, in log units.
