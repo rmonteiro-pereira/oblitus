@@ -30,7 +30,7 @@ def _anonymizer() -> Anonymizer:
     return Anonymizer(seed=4, throwaway_key_source=lambda: _TEST_KEY)
 
 
-def test_public_structure_allows_a_noisy_statement_to_reach_anonymized(
+def test_a_noisy_statement_with_public_structure_is_at_risk_only_for_its_proportions(
     income_statement, statement_plan
 ):
     anonymizer = _anonymizer()
@@ -40,7 +40,9 @@ def test_public_structure_allows_a_noisy_statement_to_reach_anonymized(
     assert any("label is released unchanged" in problem for problem in risky.protection.problems)
 
     result = anonymizer.apply(income_statement, statement_plan)
-    assert result.protection.level is ProtectionLevel.ANONYMIZED
+    assert result.protection.level is ProtectionLevel.AT_RISK
+    [problem] = result.protection.problems
+    assert "proportions between lines can reveal the company" in problem
     public = list(statement_plan.structure_columns)
     pd.testing.assert_frame_equal(
         result.data.set_index("line").sort_index()[public[1:]],
@@ -269,7 +271,7 @@ def test_cli_reports_share_movements_and_size_ranks(monkeypatch, tmp_path):
     output = tmp_path / "release.csv"
     report = tmp_path / "report.json"
     command = [_EXAMPLE_SOURCE, "--plan", _EXAMPLE_PLAN, "-o", str(output), "--report", str(report)]
-    assert main(["--seed", "4", "apply", *command]) == 0
+    assert main(["--seed", "4", "apply", *command]) == 3
     result = json.loads(report.read_text())
     metrics = result["utility"]["statement_totals"]
     assert metrics["lines_compared_for_share"] == 44
@@ -279,7 +281,7 @@ def test_cli_reports_share_movements_and_size_ranks(monkeypatch, tmp_path):
         <= metrics["share_moved_less_than_10_percent"]
     )
     assert -1 <= metrics["size_rank_correlation"] <= 1
-    assert result["protection"]["level"] == "anonymized"
+    assert result["protection"]["level"] == "at_risk"
     assert result["privacy_after"]["diversity_quasi_identifiers"] == []
 
 

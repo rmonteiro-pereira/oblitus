@@ -7,8 +7,7 @@ it releases invented statements through the library and prints one Markdown row 
   companies still rank the same by margin;
 - disclosure: how often someone holding last year's statements recognises the company from the
   shape of its accounts alone, or of its section totals alone, and how many amounts someone who
-  knows five lines gets within 10%. The last column is the library's own verdict on the statement
-  of one company.
+  knows five lines gets within 10%.
 
 Every amount is invented, so the numbers show how the measures move, not the risk of a real
 release.
@@ -22,7 +21,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from oblitus import AnonymizationPlan, Anonymizer, ProtectionLevel, StatementTotals
+from oblitus import AnonymizationPlan, Anonymizer, StatementTotals
 
 STRENGTHS = (0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0)
 COMPANIES = 60
@@ -55,7 +54,6 @@ class Tradeoff:
     recognised_by_accounts: float
     recognised_by_totals: float
     close_estimates: float
-    level: ProtectionLevel
 
 
 def invented_statements(
@@ -121,8 +119,6 @@ def measure_tradeoff(
     key = f"statement-tradeoff-{seed}".encode()
     anonymizer = Anonymizer(seed=seed, throwaway_key_source=lambda: key)
     result = anonymizer.apply(original, release_plan(relative_scale))
-    # Many companies in one file are flagged for their codes, which says nothing about the amounts.
-    alone = anonymizer.apply(original[original["company"] == 0], release_plan(relative_scale))
     known = _by_company(last_year)
     before = _by_company(original)
     after = _by_company(result.data)
@@ -136,7 +132,6 @@ def measure_tradeoff(
         recognised_by_accounts=recognised_companies(_accounts(known), _accounts(after)),
         recognised_by_totals=recognised_companies(known[_SECTION_CODES], after[_SECTION_CODES]),
         close_estimates=close_estimates(before, after, seed),
-        level=alone.protection.level,
     )
 
 
@@ -187,7 +182,7 @@ def close_estimates(before: pd.DataFrame, after: pd.DataFrame, seed: int) -> flo
 
 
 def average_tradeoff(relative_scale: float, company_spread: float) -> Tradeoff:
-    """Average several invented sets, keeping the least protected verdict."""
+    """Average several invented sets of companies."""
     runs = [
         measure_tradeoff(relative_scale, seed=seed, company_spread=company_spread)
         for seed in range(REPEATS)
@@ -200,10 +195,6 @@ def average_tradeoff(relative_scale: float, company_spread: float) -> Tradeoff:
         recognised_by_accounts=math.fsum(run.recognised_by_accounts for run in runs) / REPEATS,
         recognised_by_totals=math.fsum(run.recognised_by_totals for run in runs) / REPEATS,
         close_estimates=math.fsum(run.close_estimates for run in runs) / REPEATS,
-        level=next(
-            (run.level for run in runs if run.level is not ProtectionLevel.ANONYMIZED),
-            ProtectionLevel.ANONYMIZED,
-        ),
     )
 
 
@@ -217,16 +208,16 @@ def main() -> None:
 def _print_table(company_spread: float) -> None:
     print(
         "| relative_scale | margin moved | side kept | margin rank "
-        "| recognised by accounts | by totals | close | level |"
+        "| recognised by accounts | by totals | close |"
     )
-    print("|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|")
     for strength in STRENGTHS:
         row = average_tradeoff(strength, company_spread)
         print(
             f"| {row.relative_scale} | {row.margin_error * 100:.1f} pp "
             f"| {row.result_side_kept:.0%} | {row.margin_rank_correlation:.2f} "
             f"| {row.recognised_by_accounts:.0%} | {row.recognised_by_totals:.0%} "
-            f"| {row.close_estimates:.0%} | {row.level} |"
+            f"| {row.close_estimates:.0%} |"
         )
 
 

@@ -159,6 +159,7 @@ def assess_protection(
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
+        + _recognisable_statement(plan)
     )
 
     if untreated:
@@ -513,6 +514,18 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
         f"averaging a person's rows recovers the true value; set by={plan.entity_column!r}"
         for action in plan.actions
         if action.technique == "randomized_response" and "by" not in action.params
+    ]
+
+
+def _recognisable_statement(plan: AnonymizationPlan) -> list[str]:
+    # The secret factor cancels from every ratio, and no measure of one release can show what an
+    # outsider holds, so this applies to every statement, whatever its noise.
+    if plan.statement_totals is None:
+        return []
+    return [
+        f"{plan.statement_totals.amount}: the proportions between lines can reveal the company "
+        "to someone who holds another of its statements; publish fewer lines, or synthetic "
+        "statements"
     ]
 
 

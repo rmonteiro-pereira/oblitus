@@ -27,7 +27,7 @@ follows the original decimal precision, never finer than cents; integer amounts 
 A total with a single child equals it apart from its sign, so a known line also recovers every
 line that such links make equal to it, even when its amount is zero and gives no ratio.
 The worst known line determines the share, excluding itself. Any statement with at least
-half of its other lines recovered prevents an `anonymized` verdict. In particular, a total
+half of its other lines recovered is reported as a problem. In particular, a total
 and its only matching leaf always fail this check.
 
 Each target line defines an interval of inverse ratios that recover it. Sorting the known
@@ -40,6 +40,13 @@ The plan also requires `relative_scale` of at least `0.001`. Statement invariant
 only, a throwaway key) are checked again when a plan runs, because the plan model can be edited
 after loading. Execution uses the validated copy, including normalized enum values assigned as
 strings.
+
+A second problem is reported for every statement, whatever its noise: the secret scale cancels
+from the proportions between lines, so someone who holds another statement of the same company can
+recognise it. Measuring that on the release itself was considered and rejected. Matching each
+released statement to its own original misses companies with several periods, a few distinctive
+companies among many alike, small lines drowned in absolute noise, and charts that differ between
+companies. A low number would then promise more than it proves.
 
 ## Consequences
 
