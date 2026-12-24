@@ -566,10 +566,11 @@ and still let someone who knows their own records follow those records:
   review because it compares the release with confidential original amounts.
 - **The proportions between accounts can name the company.** The secret scale hides the size of a
   statement, not its shape. Someone holding last year's statements of the candidate companies can
-  look for the one with the same proportions, and no check looks for this. In
-  `benchmarks/statement_tradeoff.py`, with 60 invented companies of 40 accounts each, the default
-  `relative_scale` of `0.5` is labelled `anonymized` and every company is still recognised.
-  See [use against disclosure](techniques.md#use-against-disclosure).
+  look for the one with the same proportions, and no check looks for this. A single statement
+  released at the default `relative_scale` of `0.5` can be labelled `anonymized`. In
+  `benchmarks/statement_tradeoff.py`, with 60 invented companies of 40 accounts each, that strength
+  leaves 100% of them recognisable when their proportions differ a lot and 77% when they are
+  similar. See [use against disclosure](techniques.md#use-against-disclosure).
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer
   values, a key made of three or more columns, a pair of columns that each have fewer than 20

@@ -3,6 +3,8 @@ import pandas as pd
 import pytest
 
 from benchmarks.statement_tradeoff import (
+    DIFFERENT_COMPANIES,
+    SIMILAR_COMPANIES,
     close_estimates,
     invented_statements,
     measure_tradeoff,
@@ -47,6 +49,12 @@ def test_the_default_strength_hides_amounts_but_not_the_company():
     assert tradeoff.recognised_by_accounts > 0.9
     assert tradeoff.recognised_by_totals < 0.5
     assert tradeoff.close_estimates < 0.25
+
+
+def test_similar_companies_are_harder_to_recognise_but_far_above_guessing():
+    similar = measure_tradeoff(0.5, seed=3, company_spread=SIMILAR_COMPANIES)
+    different = measure_tradeoff(0.5, seed=3, company_spread=DIFFERENT_COMPANIES)
+    assert 10 / 60 < similar.recognised_by_accounts < different.recognised_by_accounts
 
 
 def test_more_noise_costs_use_and_lowers_disclosure():
