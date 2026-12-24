@@ -8,6 +8,7 @@ import oblitus.anonymizer
 from oblitus import AnonymizationPlan, Anonymizer, ColumnAction, Fidelity, ProtectionLevel
 from oblitus.engines import Engine
 from oblitus.evaluation.aligned_sample import SampleAccumulator, align_sample
+from oblitus.plan import JointMicroaggregation
 from oblitus.table import ROW_KEY_COLUMN
 
 KEY = "readable-averages-test-key-0123456789"
@@ -142,6 +143,38 @@ def test_quintile_bands_survive_the_average(months):
 
 def test_bands_below_the_limit_warn_with_the_measured_share():
     result = Anonymizer(secret_key=KEY).apply(_payroll(12), _plan("bin_numeric", width=500))
+    assert "warning: salary: people have several rows" in result.describe()
+
+
+def test_joint_microaggregation_is_checked_too():
+    table = _payroll(12).assign(bonus=lambda rows: rows["salary"] * 0.3 + 100)
+    plan = _plan().model_copy(
+        update={
+            "actions": [ColumnAction(column="person", technique="scramble_categories")],
+            "joint_microaggregation": [
+                JointMicroaggregation(columns=["salary", "bonus"], group_size=5)
+            ],
+        }
+    )
+    protection = _protection(table, plan)
+    assert protection.level is ProtectionLevel.AT_RISK
+    assert any("joint microaggregation" in problem for problem in protection.problems)
+
+
+def test_bands_of_a_quasi_identifier_are_averaged_too():
+    plan = _plan("bin_numeric", width=200).model_copy(update={"quasi_identifiers": ["salary"]})
+    assert len(_average_problems(_protection(_payroll(12), plan))) == 1
+
+
+def test_a_quasi_identifier_that_never_changes_is_left_to_k_anonymity():
+    table = _payroll(1).loc[lambda rows: rows.index.repeat(12)]
+    plan = _plan("bin_numeric", width=200).model_copy(update={"quasi_identifiers": ["salary"]})
+    assert _average_problems(_protection(table, plan)) == []
+
+
+def test_far_swaps_warn_with_the_measured_share():
+    plan = _plan("rank_swap", max_distance_percent=20.0)
+    result = Anonymizer(secret_key=KEY).apply(_payroll(60), plan)
     assert "warning: salary: people have several rows" in result.describe()
 
 

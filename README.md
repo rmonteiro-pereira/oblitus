@@ -23,10 +23,10 @@ and how far each record moved](https://raw.githubusercontent.com/rmonteiro-perei
 
 > [!WARNING]
 > **In versions up to 1.1.1, do not rely on the `anonymized` label for columns treated with
-> `round_numeric`, `top_bottom_code`, narrow `bin_numeric` bands or `microaggregate`.** A release
-> could get it while most values in those columns were still almost equal to the originals. Upgrade
-> with `pip install --upgrade oblitus`: from 1.2.0 on, such a release is `at_risk`, and `propose`
-> uses `gaussian_noise` instead. The [changelog](https://github.com/rmonteiro-pereira/oblitus/blob/main/CHANGELOG.md)
+> `round_numeric`, `top_bottom_code`, narrow `bin_numeric` bands, `microaggregate` or
+> `joint_microaggregation`.** A release could get it while most values in those columns were still
+> almost equal to the originals. Upgrade with `pip install --upgrade oblitus`: from 1.2.0 on, such
+> a release is `at_risk`, and `propose` uses `gaussian_noise` instead. The [changelog](https://github.com/rmonteiro-pereira/oblitus/blob/main/CHANGELOG.md)
 > says what to run again.
 
 ## Features and algorithms

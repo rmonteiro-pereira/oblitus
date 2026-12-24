@@ -5,14 +5,13 @@ A released value within 1% of its original is as good as the original. Two check
 - each person's rows together, since noise drawn for every row cancels in their average.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from oblitus.evaluation.aligned_sample import AlignedSample
-from oblitus.plan import AnonymizationPlan, ColumnAction
+from oblitus.plan import AnonymizationPlan
 
 # A released number this close to its original, in relative terms, is still the original to a
 # reader. The column fails when at least half of its values are.
@@ -40,6 +39,30 @@ _WORTH_A_WARNING = 0.1
 _MIN_PEOPLE_JUDGED_APART = 20
 
 
+@dataclass(frozen=True, slots=True)
+class TreatedNumber:
+    """A column whose released values may still follow its original ones."""
+
+    column: str
+    technique: str
+    shares_noise: bool
+
+
+def treated_numbers(plan: AnonymizationPlan) -> list[TreatedNumber]:
+    """The columns to check, whether an action or a joint microaggregation treats them."""
+    by_action = [
+        TreatedNumber(action.column, action.technique, action.params.get("by") is not None)
+        for action in plan.actions
+        if action.technique not in _TECHNIQUES_WITHOUT_A_CLOSE_VALUE
+    ]
+    jointly = [
+        TreatedNumber(column, "joint microaggregation", False)
+        for step in plan.joint_microaggregation
+        for column in step.columns
+    ]
+    return by_action + jointly
+
+
 def readable_columns(
     plan: AnonymizationPlan, sample: AlignedSample, people: AlignedSample
 ) -> list[str]:
@@ -49,23 +72,37 @@ def readable_columns(
     an average needs; it is only read when the plan has an entity column.
     """
     problems = []
-    for action in plan.actions:
-        # Rows share a quasi-identifier's value on purpose, and k-anonymity counts how many do.
-        if (
-            action.technique in _TECHNIQUES_WITHOUT_A_CLOSE_VALUE
-            or action.column in plan.quasi_identifiers
-        ):
-            continue
-        problem = _readable_rows(plan, action, sample) or _readable_averages(plan, action, people)
+    for treated in treated_numbers(plan):
+        problem = _readable_rows(plan, treated, sample) or _readable_averages(plan, treated, people)
         if problem is not None:
             problems.append(problem)
     return problems
 
 
+def averaging_warnings(plan: AnonymizationPlan, people: AlignedSample) -> list[str]:
+    """Say how much averaging gives away in each column where that is below the limit."""
+    warnings = []
+    for treated in treated_numbers(plan):
+        if treated.shares_noise:
+            continue
+        worst = _worst_averages(plan, treated.column, people)
+        if worst is None or not _WORTH_A_WARNING <= worst.share < _CLOSE_VALUES_LIMIT:
+            continue
+        warnings.append(
+            f"{treated.column}: people have several rows, and averaging them gives "
+            f"{worst.describe()}; more rows per person give away more. gaussian_noise with "
+            f"by={plan.entity_column!r} keeps noise in the average"
+        )
+    return warnings
+
+
 def _readable_rows(
-    plan: AnonymizationPlan, action: ColumnAction, sample: AlignedSample
+    plan: AnonymizationPlan, treated: TreatedNumber, sample: AlignedSample
 ) -> str | None:
-    values = _present_values(sample, action.column)
+    if treated.column in plan.quasi_identifiers:
+        # Rows share a quasi-identifier's value on purpose, and k-anonymity counts how many do.
+        return None
+    values = _present_values(sample, treated.column)
     if values.empty:
         return None
     readable = _is_close(values)
@@ -78,43 +115,23 @@ def _readable_rows(
     if share < _CLOSE_VALUES_LIMIT:
         return None
     return (
-        f"{action.column}: after {action.technique}, {share:.0%} of the values are still within "
+        f"{treated.column}: after {treated.technique}, {share:.0%} of the values are still within "
         f"{_CLOSE_VALUE:.0%} of the original, so a reader sees them almost exactly; "
         "use wider bands or coarser rounding"
     )
 
 
 def _readable_averages(
-    plan: AnonymizationPlan, action: ColumnAction, sample: AlignedSample
+    plan: AnonymizationPlan, treated: TreatedNumber, sample: AlignedSample
 ) -> str | None:
-    worst = _worst_averages(plan, action.column, sample)
+    worst = _worst_averages(plan, treated.column, sample)
     if worst is None or worst.share < _CLOSE_VALUES_LIMIT:
         return None
     return (
-        f"{action.column}: averaging each person's rows after {action.technique} gives "
+        f"{treated.column}: averaging each person's rows after {treated.technique} gives "
         f"{worst.describe()}; use gaussian_noise with by={plan.entity_column!r} or release one row "
         "per person"
     )
-
-
-def averaging_warnings(
-    plan: AnonymizationPlan, columns: Sequence[str], people: AlignedSample
-) -> list[str]:
-    """Say how much averaging gives away in `columns`, where that is below the limit.
-
-    `columns` are the ones whose rows were changed independently, such as noise without `by`.
-    """
-    warnings = []
-    for column in columns:
-        worst = _worst_averages(plan, column, people)
-        if worst is None or not _WORTH_A_WARNING <= worst.share < _CLOSE_VALUES_LIMIT:
-            continue
-        warnings.append(
-            f"{column}: people have several rows, and averaging them gives {worst.describe()}; "
-            f"more rows per person give away more. gaussian_noise with by={plan.entity_column!r} "
-            "keeps noise in the average"
-        )
-    return warnings
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,7 +156,12 @@ def _worst_averages(
     if plan.entity_column is None:
         return None
     values = _present_values(sample, column)
-    by_person = values.groupby(sample.original[plan.entity_column].loc[values.index])
+    person = sample.original[plan.entity_column].loc[values.index]
+    if column in plan.quasi_identifiers:
+        # K-anonymity already covers a value that stays the same in all of a person's rows.
+        values = values[values["before"].groupby(person).transform("nunique") > 1]
+        person = person.loc[values.index]
+    by_person = values.groupby(person)
     averages = by_person.mean()
     # A reader averages the middles of the bands, where the errors of single rows cancel.
     middle = (averages["lowest"] + averages["highest"]) / 2

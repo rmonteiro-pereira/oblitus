@@ -6,7 +6,7 @@
 
 Every version from 0.2.0 to 1.1.1 can give that label to a table whose numbers are still almost
 equal to the originals, when a column is treated with `round_numeric`, `top_bottom_code`, narrow
-`bin_numeric` bands or `microaggregate`. The default plan used two of these. After upgrading:
+`bin_numeric` bands, `microaggregate` or `joint_microaggregation`. The default plan used two of these. After upgrading:
 
 - Run `oblitus propose` again for plans that `propose` wrote under anonymization with statistical
   fidelity. An old plan file keeps its old techniques.
@@ -46,10 +46,15 @@ equal to the originals, when a column is treated with `round_numeric`, `top_bott
   `bin_numeric` bands and `microaggregate` on a large table used to pass. Quasi-identifiers do
   not count, nor do values that many people share when the plan has an `entity_column`.
 - With an `entity_column`, the label also compares each person's average over their rows with the
-  true one, because noise drawn for every row cancels there, and so do the errors of rounding and of
-  `bin_numeric` bands. Without one, a release with noise, rounding or bands prints a warning that this was not checked. The limit is half of the people: noise per
-  row on 12 monthly salaries gives away 36% of the averages and stays `anonymized`, with a warning
-  that states the share.
+  true one, because errors that differ from row to row cancel there. This covers every technique that
+  returns numbers or bands, joint microaggregation included. Without an `entity_column`, a release
+  prints a warning that this was not checked. The limit is half of the people: noise per row on 12
+  monthly salaries gives away 38% of the averages and stays `anonymized`, with a warning that
+  states the share.
+- `benchmarks/person_averages.py` measures how much averaging gives back under each technique; the
+  table is in docs/protection.md.
+- Columns under joint microaggregation are checked for values within 1% of the original, as the
+  others are.
 - `gaussian_noise` takes `by`: half of the noise's variance is then shared by the rows of one
   person, so averaging them does not remove it. `propose` sets it under anonymization.
 - `oblitus apply` prints the warnings that belong to a release, which were only in the report.

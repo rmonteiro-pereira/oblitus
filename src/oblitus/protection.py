@@ -39,7 +39,12 @@ from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
 from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
-from oblitus.readable_values import NUMBER_KINDS, averaging_warnings, readable_columns
+from oblitus.readable_values import (
+    NUMBER_KINDS,
+    averaging_warnings,
+    readable_columns,
+    treated_numbers,
+)
 from oblitus.techniques import Technique, TechniqueFamily
 from oblitus.techniques.rescaling import SHAPE_KEEPING_METHODS
 
@@ -57,8 +62,17 @@ _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 _TECHNIQUES_THAT_MOVE_VALUES = {"shuffle"}
 _TECHNIQUES_THAT_KEEP_PROPORTIONS = {"normalize", "round_numeric"}
 
-# The error these leave differs from row to row, so it cancels in an average as noise does.
-_TECHNIQUES_WITH_ERRORS_THAT_CANCEL = {"round_numeric", "bin_numeric"}
+# The error these leave differs from row to row, so it cancels in one person's average.
+_TECHNIQUES_WITH_ERRORS_THAT_CANCEL = {
+    "gaussian_noise",
+    "laplace_noise",
+    "multiplicative_noise",
+    "round_numeric",
+    "bin_numeric",
+    "microaggregate",
+    "rank_swap",
+    "joint microaggregation",
+}
 
 # Public columns still name the rows of a table when a few of them repeat a code.
 _REPEATED_ROWS_LIMIT = 0.1
@@ -200,7 +214,7 @@ def assess_protection(
         reached = level is not ProtectionLevel.IDENTIFIABLE
     caveats = list(_CAVEATS) if level is ProtectionLevel.ANONYMIZED else []
     caveats += _rescaling_caveats(plan)
-    caveats += _averaging_caveats(plan, techniques, people)
+    caveats += _averaging_caveats(plan, people)
     if plan.statement_totals is not None:
         caveats.append(
             "Public account labels link the same lines across releases. Known real amounts "
@@ -398,23 +412,17 @@ def _rescaling_caveats(plan: AnonymizationPlan) -> list[str]:
     ]
 
 
-def _averaging_caveats(
-    plan: AnonymizationPlan, techniques: Mapping[str, Technique], people: AlignedSample
-) -> list[str]:
+def _averaging_caveats(plan: AnonymizationPlan, people: AlignedSample) -> list[str]:
     if plan.protection is not Protection.ANONYMIZATION:
         return []
-    columns = [
-        action.column
-        for action in plan.actions
-        if action.params.get("by") is None
-        and action.column not in plan.quasi_identifiers
-        and (
-            techniques[action.technique].family is TechniqueFamily.NOISE
-            or action.technique in _TECHNIQUES_WITH_ERRORS_THAT_CANCEL
-        )
-    ]
     if plan.entity_column is not None:
-        return averaging_warnings(plan, columns, people)
+        return averaging_warnings(plan, people)
+    columns = [
+        treated.column
+        for treated in treated_numbers(plan)
+        if treated.technique in _TECHNIQUES_WITH_ERRORS_THAT_CANCEL
+        and treated.column not in plan.quasi_identifiers
+    ]
     if not columns:
         return []
     return [
