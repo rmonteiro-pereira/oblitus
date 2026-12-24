@@ -7,6 +7,8 @@ The command line prints these, and `AnonymizationPlan.describe()` and
 import json
 from typing import TYPE_CHECKING
 
+from oblitus.protection import release_warnings
+
 if TYPE_CHECKING:
     from oblitus.anonymizer import AnonymizationResult
     from oblitus.chunked_apply import ChunkedResult
@@ -60,6 +62,7 @@ def describe_result(result: "AnonymizationResult | ChunkedResult") -> str:
     if result.protection.problems:
         lines.append("why the target was not reached:")
         lines.extend(f"  - {problem}" for problem in result.protection.problems)
+    lines.extend(f"warning: {warning}" for warning in release_warnings(result.protection))
     lines.extend(_cost_lines(result))
     return "\n".join(lines)
 

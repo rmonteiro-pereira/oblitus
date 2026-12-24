@@ -48,7 +48,7 @@ from oblitus.evaluation import (
     assess_synthetic_privacy,
     compare_tables,
 )
-from oblitus.evaluation.aligned_sample import align_sample
+from oblitus.evaluation.aligned_sample import MAX_SAMPLE_ROWS, align_sample
 from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.joined_tables import joined_table_problems
 from oblitus.plan import AnonymizationPlan, ColumnAction, Fidelity, Protection
@@ -256,6 +256,7 @@ class Anonymizer:
             release_chunk=release_chunk,
             measure_privacy=lambda frame: self._privacy(frame, plan),
             sample_key=self._sample_key,
+            noise_is_public=self._noise_is_public,
         )
 
     def apply_many(
@@ -310,6 +311,11 @@ class Anonymizer:
 
         privacy_after = self._privacy(released, plan)
         sample = align_sample(original, released, engine, key=self._sample_key)
+        people = sample
+        if plan.entity_column is not None and len(sample.original) >= MAX_SAMPLE_ROWS:
+            people = align_sample(
+                original, released, engine, key=self._sample_key, by=plan.entity_column
+            )
         released_table = released.drop(ROW_KEY_COLUMN)
         return AnonymizationResult(
             data=_user_data(table, released, plan, context, enforcement.changed_columns),
@@ -325,6 +331,7 @@ class Anonymizer:
                 self._techniques,
                 privacy_after,
                 sample,
+                people,
                 released_table,
                 statement,
                 noise_is_public=self._noise_is_public,

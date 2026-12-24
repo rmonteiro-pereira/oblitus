@@ -109,6 +109,7 @@ def apply_in_chunks(
     release_chunk: Callable[[pl.DataFrame], ReleasedChunk],
     measure_privacy: Callable[[nw.LazyFrame[Any]], PrivacyReport],
     sample_key: bytes,
+    noise_is_public: bool,
 ) -> ChunkedResult:
     """Run the plan on `source` chunk by chunk and write `destination`.
 
@@ -125,12 +126,17 @@ def apply_in_chunks(
     _require_unique_row_key(original_scan, plan.row_key)
 
     sample = SampleAccumulator(sample_key)
+    people = None
+    if plan.entity_column is not None:
+        people = SampleAccumulator(sample_key, by=plan.entity_column)
     rows = 0
     chunks = 0
     with TableChunkWriter(destination) as writer:
         for chunk in iter_table_chunks(source, chunk_rows):
             original, released = release_chunk(chunk)
             sample.add(original, released)
+            if people is not None:
+                people.add(original, released)
             writer.write(released.drop(ROW_KEY_COLUMN).to_native())
             rows += len(chunk)
             chunks += 1
@@ -142,7 +148,15 @@ def apply_in_chunks(
         privacy_before = measure_privacy(nw.from_native(original_scan))
         privacy_after = measure_privacy(released_scan)
         aligned = sample.result()
-        protection = assess_protection(plan, techniques, privacy_after, aligned, released_scan)
+        protection = assess_protection(
+            plan,
+            techniques,
+            privacy_after,
+            aligned,
+            aligned if people is None else people.result(),
+            released_scan,
+            noise_is_public=noise_is_public,
+        )
     return ChunkedResult(
         destination=destination,
         rows=rows,

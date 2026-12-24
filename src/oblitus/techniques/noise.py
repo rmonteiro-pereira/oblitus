@@ -1,5 +1,7 @@
 """Techniques that add random noise to numbers and dates."""
 
+import math
+
 import narwhals as nw
 
 from oblitus.table import Table
@@ -22,8 +24,13 @@ def gaussian_noise(
     relative_scale: float = 0.1,
     scale: float | None = None,
     preserve_variance: bool = True,
+    by: str | None = None,
 ) -> nw.Expr:
     """Add normal noise with deviation `scale`, or `relative_scale` times the column's.
+
+    With `by`, half of the noise's variance is drawn once per entity (a person, a store) and half
+    per row. The entity's half survives any average over its rows, and the row's half keeps one
+    known value from giving away the others. Without `by`, averaging many rows removes the noise.
 
     With `preserve_variance`, the noisy column is rescaled so its mean and standard
     deviation equal the original's. Correlations with other columns weaken by about
@@ -37,7 +44,15 @@ def gaussian_noise(
 
     noise_scale = relative_scale * original["std"] if scale is None else scale
     first, second = table.uniforms(context.stream_key(column, "gaussian_noise"), 2)
-    noisy = nw.col(table.add(values + standard_normal(first, second) * noise_scale))
+    noise = standard_normal(first, second)
+    if by is not None:
+        first, second = table.uniforms(
+            context.stream_key(column, "gaussian_noise_shared"), 2, by=by
+        )
+        shared = standard_normal(first, second)
+        # A row that names no entity keeps a draw of its own.
+        noise = nw.when(shared.is_null()).then(noise).otherwise((noise + shared) / math.sqrt(2))
+    noisy = nw.col(table.add(values + noise * noise_scale))
 
     if preserve_variance:
         noisy_std = table.statistics(std=finite_only(noisy).std(ddof=0))["std"]

@@ -39,8 +39,11 @@ class SampleAccumulator:
     so a chunked run compares the same rows as an in-memory run.
     """
 
-    def __init__(self, key: bytes, max_rows: int = MAX_SAMPLE_ROWS) -> None:
+    def __init__(
+        self, key: bytes, max_rows: int = MAX_SAMPLE_ROWS, *, by: str = ROW_KEY_COLUMN
+    ) -> None:
         self._key = key
+        self._by = by
         self._max_rows = max_rows
         self._original: nw.DataFrame[Any] | None = None
         self._released: nw.DataFrame[Any] | None = None
@@ -55,7 +58,7 @@ class SampleAccumulator:
                 nw.concat([self._released, released], how="vertical"),
             )
         self._original, self._released = _in_memory_sample(
-            *candidates, Engine.POLARS, self._key, self._max_rows
+            *candidates, Engine.POLARS, self._key, self._max_rows, self._by
         )
 
     def result(self) -> AlignedSample:
@@ -75,17 +78,23 @@ def align_sample(
     *,
     key: bytes,
     max_rows: int = MAX_SAMPLE_ROWS,
+    by: str = ROW_KEY_COLUMN,
 ) -> AlignedSample:
     """Cut both tables to the same at most `max_rows` rows and bring them to pandas.
 
     Both frames carry `ROW_KEY_COLUMN`, as `Table.original_frame` and `Table.released_frame`
     give them. In-memory tables are in the same order, so rows are matched by position.
     Lazy tables are matched by joining on the row key, which must then be unique.
+
+    `by` names the original column the draw follows. With a person's column, the sample holds
+    all the rows of the people drawn, except the last one, who may be cut.
     """
     if engine.is_lazy:
-        original_rows, released_rows = _lazy_sample(original, released, engine, key, max_rows)
+        original_rows, released_rows = _lazy_sample(original, released, engine, key, max_rows, by)
     else:
-        original_rows, released_rows = _in_memory_sample(original, released, engine, key, max_rows)
+        original_rows, released_rows = _in_memory_sample(
+            original, released, engine, key, max_rows, by
+        )
     return AlignedSample(
         original=original_rows.drop(ROW_KEY_COLUMN).to_pandas(),
         released=released_rows.drop(ROW_KEY_COLUMN).to_pandas(),
@@ -93,20 +102,30 @@ def align_sample(
 
 
 def _in_memory_sample(
-    original: WorkingFrame, released: WorkingFrame, engine: Engine, key: bytes, max_rows: int
+    original: WorkingFrame,
+    released: WorkingFrame,
+    engine: Engine,
+    key: bytes,
+    max_rows: int,
+    by: str,
 ) -> tuple[nw.DataFrame[Any], nw.DataFrame[Any]]:
     original_rows = collect(original)
     released_rows = collect(released)
     if len(original_rows) <= max_rows:
         return original_rows, released_rows
-    draws = collect(_draws(original_rows.select(ROW_KEY_COLUMN), engine, key))
+    draws = collect(_draws(original_rows, engine, key, by))
     smallest = np.argpartition(draws.get_column(_DRAW).to_numpy(), max_rows - 1)[:max_rows]
     chosen = np.sort(smallest).tolist()
     return original_rows[chosen], released_rows[chosen]
 
 
 def _lazy_sample(
-    original: WorkingFrame, released: WorkingFrame, engine: Engine, key: bytes, max_rows: int
+    original: WorkingFrame,
+    released: WorkingFrame,
+    engine: Engine,
+    key: bytes,
+    max_rows: int,
+    by: str,
 ) -> tuple[nw.DataFrame[Any], nw.DataFrame[Any]]:
     original_lazy = original.lazy()
     keys = original_lazy.select(ROW_KEY_COLUMN)
@@ -115,7 +134,7 @@ def _lazy_sample(
     )
     if counts["distinct"] != counts["rows"]:
         raise ValueError("the row key must be unique to compare a lazy table with its original")
-    drawn = _draws(keys, engine, key).lazy()
+    drawn = _draws(original_lazy, engine, key, by).lazy()
     chosen = drawn.sort(_DRAW).head(max_rows).select(ROW_KEY_COLUMN)
     original_rows = original_lazy.join(chosen, on=ROW_KEY_COLUMN, how="inner")
     released_rows = released.lazy().join(chosen, on=ROW_KEY_COLUMN, how="inner")
@@ -125,6 +144,7 @@ def _lazy_sample(
     )
 
 
-def _draws(keys: WorkingFrame, engine: Engine, key: bytes) -> WorkingFrame:
-    drawn = add_keyed_uniforms(keys, engine, key=key, source=ROW_KEY_COLUMN, names=[_DRAW])
+def _draws(rows: WorkingFrame, engine: Engine, key: bytes, by: str) -> WorkingFrame:
+    keys = rows.select(*dict.fromkeys([ROW_KEY_COLUMN, by]))
+    drawn = add_keyed_uniforms(keys, engine, key=key, source=by, names=[_DRAW])
     return drawn.select(ROW_KEY_COLUMN, _DRAW)

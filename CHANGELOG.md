@@ -45,6 +45,12 @@ equal to the originals, when a column is treated with `round_numeric`, `top_bott
   too, whatever the technique. `top_bottom_code`, which changes only the extremes, narrow
   `bin_numeric` bands and `microaggregate` on a large table used to pass. Quasi-identifiers do
   not count, nor do values that many people share when the plan has an `entity_column`.
+- With an `entity_column`, the label also compares each person's average over their rows with the
+  true one, because noise drawn for every row cancels there. Without one, a release with noise or
+  rounding prints a warning that this was not checked.
+- `gaussian_noise` takes `by`: half of the noise's variance is then shared by the rows of one
+  person, so averaging them does not remove it. `propose` sets it under anonymization.
+- `oblitus apply` prints the warnings that belong to a release, which were only in the report.
 - Noise or a perturbation drawn from a `seed` without a secret key is `at_risk`, because anyone who
   guesses the seed can undo it.
 - **The default result changes.** Under anonymization with statistical fidelity, `propose` now adds
