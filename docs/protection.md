@@ -568,9 +568,12 @@ and still let someone who knows their own records follow those records:
   `statement_totals` is never labelled `anonymized`: it is `at_risk` at any noise strength, with
   this reason in the report. In `benchmarks/statement_tradeoff.py`, with 60 invented companies of
   40 accounts each, the default `relative_scale` of `0.5` leaves 100% of them recognisable when
-  their proportions differ a lot and 77% when they are similar. A statement treated only with a
-  column technique, such as `multiplicative_noise`, has the same limit and does not get this
-  warning, because the plan does not say that the column is a statement.
+  their proportions differ a lot and 77% when they are similar. A
+  similar problem is reported when the `structure_columns` together name the rows, as a chart of
+  accounts does, and a numeric column gets noise, a perturbation other than `shuffle`,
+  `normalize` or `round_numeric`. Rows without a code are ignored, and up to 10% of the others may
+  repeat one. This also covers other tables whose rows are public, such as one row per day or per
+  store. A plan that does not declare those columns as public does not get this reason.
   See [use against disclosure](techniques.md#use-against-disclosure).
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer
