@@ -1,10 +1,12 @@
+from decimal import Decimal
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from oblitus import AnonymizationPlan, Anonymizer, ColumnAction, ProtectionLevel
 
-REASON = "proportions between lines can reveal the company"
+REASON = "the public columns say what each row is"
 
 
 def _ledger(lines: int = 80) -> pd.DataFrame:
@@ -28,6 +30,7 @@ def _release(ledger, technique, public, **params):
         ("multiplicative_noise", {"relative_scale": 0.45}),
         ("gaussian_noise", {}),
         ("microaggregate", {}),
+        ("round_numeric", {"base": 10}),
         ("normalize", {"method": "rank", "allow_shape_change": True}),
     ],
 )
@@ -55,3 +58,37 @@ def test_company_and_line_together_name_each_row():
     assert any(REASON in problem for problem in protection.problems)
     protection = _release(ledger, "multiplicative_noise", ["line"], relative_scale=0.45)
     assert not any(REASON in problem for problem in protection.problems)
+
+
+def test_separators_and_a_repeated_subtotal_do_not_hide_the_chart():
+    ledger = _ledger()
+    ledger.loc[[10, 20, 30], "line"] = None
+    ledger.loc[79, "line"] = ledger.loc[78, "line"]
+    protection = _release(ledger, "multiplicative_noise", ["line"], relative_scale=0.45)
+    assert any(REASON in problem for problem in protection.problems)
+
+
+@pytest.mark.parametrize(("repeated", "named"), [(8, True), (10, False)])
+def test_codes_repeated_by_more_than_a_tenth_of_the_rows_do_not_name_them(repeated, named):
+    ledger = _ledger()
+    ledger.loc[: repeated - 1, "line"] = "same"
+    protection = _release(ledger, "multiplicative_noise", ["line"], relative_scale=0.45)
+    assert any(REASON in problem for problem in protection.problems) is named
+
+
+def test_exact_decimal_amounts_are_numbers_too():
+    ledger = _ledger()
+    ledger["amount"] = [Decimal(f"{amount:.2f}") for amount in ledger["amount"]]
+    protection = _release(ledger, "multiplicative_noise", ["line"], relative_scale=0.45)
+    assert any(REASON in problem for problem in protection.problems)
+
+
+def test_a_shifted_date_is_not_a_value_of_the_row():
+    visits = _ledger().assign(day=pd.date_range("2026-01-01", periods=80)).drop(columns="amount")
+    plan = AnonymizationPlan(
+        fidelity="statistical",
+        actions=[ColumnAction(column="day", technique="date_shift")],
+        structure_columns={"line": "Public code"},
+    )
+    problems = Anonymizer(seed=1).apply(visits, plan).protection.problems
+    assert not any(REASON in problem for problem in problems)

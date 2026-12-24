@@ -54,6 +54,13 @@ _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 
 # Shuffling gives each row the value of another, so a line no longer says anything about itself.
 _TECHNIQUES_THAT_MOVE_VALUES = {"shuffle"}
+_TECHNIQUES_THAT_KEEP_PROPORTIONS = {"normalize", "round_numeric"}
+
+# Exact decimals are stored as objects, so the storage type alone does not say what is a number.
+_NUMBER_KINDS = {"integer", "floating", "mixed-integer-float", "decimal"}
+
+# Public columns still name the rows of a table when a few of them repeat a code.
+_REPEATED_ROWS_LIMIT = 0.1
 
 # Share of a direct identifier's cells that may coincide with the original by chance,
 # such as a random fake email that happens to exist.
@@ -527,39 +534,47 @@ def _recognisable_statement(
     released: pd.DataFrame,
 ) -> list[str]:
     # A secret factor cancels from every ratio, and no measure of one release can show what an
-    # outsider holds, so this applies to every statement, whatever its noise.
+    # outsider holds, so this applies whatever the noise.
     if plan.statement_totals is not None:
-        amounts = [plan.statement_totals.amount]
-    elif _public_columns_name_each_row(plan, released):
-        amounts = _values_kept_on_their_line(plan, techniques, original)
-    else:
-        amounts = []
+        return [
+            f"{plan.statement_totals.amount}: the proportions between lines can reveal the company "
+            "to someone who holds another of its statements; publish fewer lines, or synthetic "
+            "statements"
+        ]
+    if not _public_columns_name_the_rows(plan, released):
+        return []
     return [
-        f"{amount}: the proportions between lines can reveal the company to someone who holds "
-        "another of its statements; publish fewer lines, or synthetic statements"
-        for amount in amounts
+        f"{column}: the public columns say what each row is, so the proportions between its values "
+        "can reveal whose they are to someone who holds a similar table, such as another statement "
+        "of the same company; publish fewer rows, or synthetic data"
+        for column in _values_kept_on_their_row(plan, techniques, original)
     ]
 
 
-def _public_columns_name_each_row(plan: AnonymizationPlan, released: pd.DataFrame) -> bool:
-    """Whether the public columns say which line each row is, as a chart of accounts does."""
+def _public_columns_name_the_rows(plan: AnonymizationPlan, released: pd.DataFrame) -> bool:
+    """Whether the public columns say what nearly every row is, as a chart of accounts does."""
     public = [column for column in plan.structure_columns if column in released.columns]
-    return len(released) > 1 and bool(public) and not released.duplicated(subset=public).any()
+    if not public:
+        return False
+    # Separator lines have no code, and a subtotal may repeat one.
+    named = released[public].dropna(how="all")
+    repeated = named.duplicated(keep=False)
+    return len(named) > 1 and bool(repeated.mean() <= _REPEATED_ROWS_LIMIT)
 
 
-def _values_kept_on_their_line(
+def _values_kept_on_their_row(
     plan: AnonymizationPlan, techniques: Mapping[str, Technique], original: pd.DataFrame
 ) -> list[str]:
     """Numeric columns whose released value still follows the value of the same row."""
     return [
         action.column
         for action in plan.actions
-        if pd.api.types.is_numeric_dtype(original[action.column])
-        and action.technique not in _TECHNIQUES_THAT_MOVE_VALUES
+        if action.technique not in _TECHNIQUES_THAT_MOVE_VALUES
         and (
             techniques[action.technique].family in _PERTURBING_FAMILIES
-            or action.technique == "normalize"
+            or action.technique in _TECHNIQUES_THAT_KEEP_PROPORTIONS
         )
+        and pd.api.types.infer_dtype(original[action.column], skipna=True) in _NUMBER_KINDS
     ]
 
 
