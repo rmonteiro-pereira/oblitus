@@ -84,8 +84,10 @@ A group's total changes by the same percentage as its mean. With three significa
 or more of the salaries stayed within 1% of the original; with this noise, 12% did.
 
 When the plan has an entity column, half of the noise's variance is drawn once per person and half
-per row (`by`). Averaging a person's rows then leaves the shared half, and knowing one true row
-says nothing more about the others. Noise drawn only per row would cancel in the average. On 2,000
+per row (`by`). Averaging a person's rows then leaves the shared half. One known true row
+narrows the others only a little, and several known rows narrow them more. Someone who already knows
+one of a person's true rows brings the shares below to 24% (12 months) and 23% (60); someone who
+knows six, to 51% and 41%. The label does not cover a reader who holds true rows. Noise drawn only per row would cancel in the average. On 2,000
 invented people whose salary varies about 5% from month to month, this share had their true average
 within 1% of the released one:
 
@@ -94,8 +96,10 @@ within 1% of the released one:
 | 12 months | 36%, `anonymized` with a warning | 16% |
 | 60 months | 66%, so `at_risk` | 17% |
 
-The column fails at half of the people. Below that, noise or rounding without `by` keeps its label,
-and `apply` prints a warning with the measured share.
+The column fails at half of the people. From 10% up to that, noise without `by`, rounding and
+bands keep their label, and `apply` prints a warning with the measured share. Bands are averaged
+by their middles, as a reader would do: bands of 200 on these salaries give away 85% of the people
+after 12 months. A group of fewer than 20 people with more rows than the rest is not judged apart.
 
 Pseudonymization proposals are unchanged. CSV files are read with ISO dates parsed as dates.
 
@@ -157,7 +161,7 @@ The checks follow the three criteria of the EDPB Guidelines 02/2026 on anonymisa
 | Criterion | Check |
 |---|---|
 | No record isolation | Every quasi-identifier combination is shared by at least `k_target` rows (default 5). No row is unique across its discrete released columns, meaning those with at most 50 distinct values, excluding sensitive attributes. No column with at least 20 rows and 90% distinct values is released unchanged, since such a column is a fingerprint. A text column that a technique does not replace (such as `partial_mask`, or `redact_entities` on JSON) counts the same way. An untreated text, integer or whole-number float column (at least 99% of present values whole) outside the plan's lists, with at least 20 distinct values that group rows, is reported too, however many rows each value has: statistics cannot tell an account or card key from a product code, and anyone who knows their own value finds their rows. Pairs of such columns (the 10 with the most distinct values) are checked too: a pair with at least 100 distinct joint values and at most 10 rows on the typical pair is reported as a key that works only together. Replace the column (`scramble_categories` gives fresh codes that keep the grouping) or list it in the plan |
-| No linkage | No action uses a linking technique. For noise, perturbation and `round_numeric` columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw. A treated number also fails when at least half of its values stay within 1% of the original on their own row, whatever the technique. In a column that varies little, such as body temperature, the distance must also be under 5% of the standard deviation, since everyone there is within 1% of everyone else. For `bin_numeric`, both ends of the band must be that close. Values that at least `k_target` people share do not count: people are counted by `entity_column`, and without one every value counts, since repeats may be one person's rows. Neither do quasi-identifiers, which k-anonymity covers, or `shuffle` and `randomized_response`. The same limit applies to each person's average over their rows, when the plan has an `entity_column`; people with many rows are also judged apart from those with few. Without an `entity_column`, a release with noise or rounding carries a warning that this was not checked |
+| No linkage | No action uses a linking technique. For noise, perturbation and `round_numeric` columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw. A treated number also fails when at least half of its values stay within 1% of the original on their own row, whatever the technique. In a column that varies little, such as body temperature, the distance must also be under 5% of the standard deviation, since everyone there is within 1% of everyone else. For `bin_numeric`, both ends of the band must be that close. Values that at least `k_target` people share do not count: people are counted by `entity_column`, and without one every value counts, since repeats may be one person's rows. Neither do quasi-identifiers, which k-anonymity covers, or `shuffle` and `randomized_response`. The same limit applies to each person's average over their rows, when the plan has an `entity_column`; people with many rows are also judged apart from those with few. Without an `entity_column`, a release with noise, rounding or bands carries a warning that this was not checked |
 | No inference | Within each quasi-identifier group, every sensitive attribute takes at least `l_target` distinct values (default 2). When the plan sets `t_target`, no group's distribution of a sensitive attribute may be farther than that from the whole table's (earth mover's distance). Under anonymization, no group may let an attacker guess a sensitive value with high confidence: one value with a share of at least `inference_confidence` (default 0.9) in the group and at least `inference_gain` (default 0.3) above its share in the whole table (see [Skewed groups](#skewed-groups)). A sensitive column released entirely blank is skipped. A numeric sensitive column still in its original units must not let a segment's dominant contributor be read off (dominance and p% rules, see [business-confidentiality.md](business-confidentiality.md)) |
 
 | Level | Meaning |

@@ -107,7 +107,7 @@ def test_a_value_many_people_share_does_not_count():
     assert _average_problems(_protection(table, _plan("top_bottom_code"))) == []
 
 
-def test_one_known_row_does_not_give_away_the_others():
+def test_one_known_row_narrows_the_others_only_a_little():
     table = _payroll(12).assign(row=lambda rows: np.arange(len(rows)))
     plan = _plan(by="person", preserve_variance=False).model_copy(
         update={"structure_columns": {"row": "row number"}}
@@ -117,9 +117,43 @@ def test_one_known_row_does_not_give_away_the_others():
     expected = 0.1 * table["salary"].std(ddof=0)
 
     assert np.std(noise) == pytest.approx(expected, rel=0.05)
-    # What is left on the other rows after subtracting the noise of the known one.
-    assert np.std(noise[:, 1:] - noise[:, :1]) == pytest.approx(expected, rel=0.05)
     assert np.std(noise.mean(axis=1)) > 0.7 * expected
+    # The best guess of the shared part is half of the known row's noise, which leaves the
+    # square root of three quarters of the noise on every other row.
+    left = noise[:, 1:] - noise[:, :1] / 2
+    assert np.std(left) == pytest.approx(np.sqrt(0.75) * expected, rel=0.05)
+
+
+@pytest.mark.parametrize(
+    ("months", "params"),
+    [(12, {"width": 200}), (60, {"width": 200}), (60, {"width": 500}), (12, {"bins": 20})],
+)
+def test_the_middles_of_narrow_bands_average_back_to_the_salary(months, params):
+    assert (
+        len(_average_problems(_protection(_payroll(months), _plan("bin_numeric", **params)))) == 1
+    )
+
+
+@pytest.mark.parametrize("months", [12, 60])
+def test_quintile_bands_survive_the_average(months):
+    protection = _protection(_payroll(months), _plan("bin_numeric", bins=5))
+    assert _average_problems(protection) == []
+
+
+def test_bands_below_the_limit_warn_with_the_measured_share():
+    result = Anonymizer(secret_key=KEY).apply(_payroll(12), _plan("bin_numeric", width=500))
+    assert "warning: salary: people have several rows" in result.describe()
+
+
+def test_bands_without_a_person_column_say_it_was_not_checked():
+    result = Anonymizer(secret_key=KEY).apply(_payroll(12), _plan("bin_numeric", entity=None))
+    assert "warning: salary: the plan names no entity_column" in result.describe()
+
+
+def test_a_share_that_chance_explains_does_not_warn():
+    plan = _plan(relative_scale=1.0)
+    result = Anonymizer(secret_key=KEY).apply(_payroll(12), plan)
+    assert "warning:" not in result.describe()
 
 
 def test_a_row_without_a_person_still_gets_noise():

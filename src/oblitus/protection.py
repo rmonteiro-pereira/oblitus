@@ -57,6 +57,9 @@ _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 _TECHNIQUES_THAT_MOVE_VALUES = {"shuffle"}
 _TECHNIQUES_THAT_KEEP_PROPORTIONS = {"normalize", "round_numeric"}
 
+# The error these leave differs from row to row, so it cancels in an average as noise does.
+_TECHNIQUES_WITH_ERRORS_THAT_CANCEL = {"round_numeric", "bin_numeric"}
+
 # Public columns still name the rows of a table when a few of them repeat a code.
 _REPEATED_ROWS_LIMIT = 0.1
 
@@ -404,9 +407,10 @@ def _averaging_caveats(
         action.column
         for action in plan.actions
         if action.params.get("by") is None
+        and action.column not in plan.quasi_identifiers
         and (
             techniques[action.technique].family is TechniqueFamily.NOISE
-            or action.technique == "round_numeric"
+            or action.technique in _TECHNIQUES_WITH_ERRORS_THAT_CANCEL
         )
     ]
     if plan.entity_column is not None:

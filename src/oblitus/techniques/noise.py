@@ -30,7 +30,8 @@ def gaussian_noise(
 
     With `by`, half of the noise's variance is drawn once per entity (a person, a store) and half
     per row. The entity's half survives any average over its rows, and the row's half keeps one
-    known value from giving away the others. Without `by`, averaging many rows removes the noise.
+    known value from giving away the others exactly. Without `by`, averaging many rows removes
+    the noise.
 
     With `preserve_variance`, the noisy column is rescaled so its mean and standard
     deviation equal the original's. Correlations with other columns weaken by about

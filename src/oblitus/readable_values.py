@@ -32,6 +32,9 @@ NUMBER_KINDS = {"integer", "floating", "mixed-integer-float", "decimal"}
 # The labels `bin_numeric` writes, such as `[20, 30)`.
 _BAND_LABEL = r"^\[(.+), (.+)[\])]$"
 
+# Under this share, the averages that come close do so mostly by chance.
+_WORTH_A_WARNING = 0.1
+
 # The people with the most rows are judged on their own only when there are this many of them,
 # so that chance alone does not fail a column.
 _MIN_PEOPLE_JUDGED_APART = 20
@@ -89,8 +92,8 @@ def _readable_averages(
         return None
     return (
         f"{action.column}: averaging each person's rows after {action.technique} gives "
-        f"{worst.describe()}; use gaussian_noise with by={plan.entity_column!r}, wider bands, "
-        "or one row per person"
+        f"{worst.describe()}; use gaussian_noise with by={plan.entity_column!r} or release one row "
+        "per person"
     )
 
 
@@ -104,7 +107,7 @@ def averaging_warnings(
     warnings = []
     for column in columns:
         worst = _worst_averages(plan, column, people)
-        if worst is None or worst.share >= _CLOSE_VALUES_LIMIT:
+        if worst is None or not _WORTH_A_WARNING <= worst.share < _CLOSE_VALUES_LIMIT:
             continue
         warnings.append(
             f"{column}: people have several rows, and averaging them gives {worst.describe()}; "
@@ -138,6 +141,9 @@ def _worst_averages(
     values = _present_values(sample, column)
     by_person = values.groupby(sample.original[plan.entity_column].loc[values.index])
     averages = by_person.mean()
+    # A reader averages the middles of the bands, where the errors of single rows cancel.
+    middle = (averages["lowest"] + averages["highest"]) / 2
+    averages = averages.assign(lowest=middle, highest=middle)
     rows = by_person.size()
     if rows.empty or rows.max() < 2:
         return None
