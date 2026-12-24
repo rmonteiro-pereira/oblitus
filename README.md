@@ -22,17 +22,11 @@ tables that contain personal data. It:
 and how far each record moved](https://raw.githubusercontent.com/rmonteiro-pereira/oblitus/main/docs/images/noise-explorer-light.png)
 
 > [!WARNING]
-> **Do not rely on the `anonymized` label for columns treated with `round_numeric` or
-> `top_bottom_code`.** In every version up to 1.1.1, and on `main` until the fix is merged, a
-> release can get that label while most values in those columns are still equal or almost equal
-> to the originals. On 2,000 salaries, clipping with the default limits left 98% of them within
-> 1% of the original. `bin_numeric` with very narrow bands and `microaggregate` on a large table
-> have the same problem.
->
-> `propose` uses `round_numeric` for numbers with a different value in nearly every row, and
-> `microaggregate` for incomes, under anonymization with statistical fidelity. Until the fix, edit
-> those columns in the plan to use wide `bin_numeric` bands or `gaussian_noise`, or choose
-> `privacy` fidelity, and compare the released values with the originals before sharing.
+> **In versions up to 1.1.1, do not rely on the `anonymized` label for columns treated with
+> `round_numeric`, `top_bottom_code`, narrow `bin_numeric` bands or `microaggregate`.** A release
+> could get it while most values in those columns were still almost equal to the originals. Later
+> versions label such a release `at_risk`, and `propose` uses `gaussian_noise` instead. Apply the
+> plan again with a later version before sharing anything that was released with these techniques.
 
 ## Features and algorithms
 
@@ -130,13 +124,13 @@ and amounts are shortened here:
 | | customer_id | full_name | email | signup_date | age | monthly_spend |
 |---|---|---|---|---|---|---|
 | Before | 6242 | Barbara Sanchez | alexandererica@example.net | 2024-07-01 15:20:42 | 33 | 100.98131 |
-| After | ID-0177 | Donna Boyle | jamiecameron@example.net | 2022-01-01 | [55, 60) | 83.0 |
+| After | ID-0528 | Victoria Smith | clarkjames@example.org | 2022-01-01 | [50, 55) | 31.83194 |
 
 - The identifiers are replaced: fresh codes for the ID and voucher, random fakes for name,
   email and CPF.
 - The signup date keeps only its year, because an event date singles people out together
-  with their other details. Amounts are rounded to three significant figures, because a value
-  distinct in every row would single the row out.
+  with their other details. Amounts get noise of a tenth of their spread, because a
+  value distinct in every row would single the row out.
 - Ages are put in five-year bands, and local suppression blanks the cells that would still
   make a row unique: about one age in eight on this table.
 - The rows come back in a fresh random order, so the "after" row is a different customer:
@@ -155,7 +149,7 @@ from oblitus import Anonymizer, Fidelity, Protection
 
 # Parse dates, so the plan treats signup_date as a timestamp rather than text.
 customers = pd.read_csv("customers.csv", parse_dates=["signup_date"])
-anonymizer = Anonymizer(secret_key="replace-with-a-long-random-secret", seed=42, locale="pt_BR")
+anonymizer = Anonymizer(secret_key="replace-with-a-long-random-secret", locale="pt_BR")
 
 for finding in anonymizer.scan(customers):
     print(finding.column, finding.category, finding.confidence, finding.evidence)
@@ -194,8 +188,8 @@ In Python, `generate_key(sources)` returns the key and a report, and
 ## Command line
 
 All commands take `--seed N` (reproducible noise and synthesis; with a secret key the
-noise is reproducible only for the key's holder, with a seed alone anyone who knows the
-seed can recompute it) and `--locale` (Faker
+noise is reproducible only for the key's holder; with a seed alone anyone who guesses the
+seed can undo it, so the release is `at_risk`) and `--locale` (Faker
 locale for fake values, such as `pt_BR`; default `en_US`). Tables can be `.csv` or
 `.parquet`, read and written with Polars.
 

@@ -23,6 +23,19 @@
   is also `at_risk` when the public columns name the rows, as a chart of accounts does. This
   includes tables with one row per public day or store, so `oblitus apply` can now exit with code
   3 for plans that reached `anonymized` before.
+- `round_numeric` columns get the same nearest-value check as noise. Light rounding, which leaves
+  most values nearest to their own original, is now `at_risk` instead of `anonymized`.
+- A treated number with at least half of its values still within 1% of the original is `at_risk`
+  too, whatever the technique. `top_bottom_code`, which changes only the extremes, narrow
+  `bin_numeric` bands and `microaggregate` on a large table used to pass. Quasi-identifiers do
+  not count, nor do values that many people share when the plan has an `entity_column`.
+- Noise or a perturbation drawn from a `seed` without a secret key is `at_risk`, because anyone who
+  guesses the seed can undo it.
+- **The default result changes.** Under anonymization with statistical fidelity, `propose` now adds Gaussian noise to incomes and
+  to numbers distinct in nearly every row. It used to average incomes in groups of five and round
+  the others to three significant figures, which left nearly every value readable. The
+  column's total, mean and standard deviation stay the same; single values and the means of small
+  groups move, by the amounts in docs/protection.md.
 
 ## 1.1.1
 

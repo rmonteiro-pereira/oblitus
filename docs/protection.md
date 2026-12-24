@@ -61,12 +61,28 @@ Two more steps read the whole table under anonymization:
 - A timestamp or number left untreated with a different value in nearly every row (90% or
   more distinct) is generalized, since it would single out rows. Statistical fidelity cuts
   timestamps to the day (event dates already keep only their year, see the table below) and
-  rounds numbers to three significant figures, which keeps their
-  distribution. Privacy fidelity cuts to the year and uses quintile bands, and adds both
+  adds `gaussian_noise` of a tenth of the column's spread to numbers, which keeps their mean and
+  standard deviation. Several such columns can still lead to one record together, and the
+  release is then `at_risk`. Privacy fidelity cuts to the year and uses quintile bands, and adds both
   columns to the quasi-identifiers.
 - Every other column with at most 50 distinct values joins the quasi-identifiers, so local
   suppression covers the same columns the protection report uses when it looks for unique
   rows.
+
+What that noise costs and what it protects, measured on 2,000 invented rows over 20 runs. Each
+cell gives the typical change and, in brackets, the change that 95% of cases stay under:
+
+| | Salary (varies widely) | Height (mean 170, deviation 10) |
+|---|---|---|
+| Total, mean and standard deviation of the column | unchanged | unchanged |
+| Mean of a group of 500 rows | 0.23% (0.53%) | 0.02% (0.05%) |
+| Mean of a group of 50 rows | 0.60% (1.87%) | 0.06% (0.17%) |
+| Mean of a group of 10 rows | 1.43% (4.40%) | 0.13% (0.37%) |
+| One person's value | 5.11% (23.96%) | 0.40% (1.16%) |
+
+A group's total changes by the same percentage as its mean. With three significant figures, 99%
+or more of the salaries stayed within 1% of the original; with this noise, 12% did. Noise is drawn
+per row, so the mean of one person's many rows comes closer to the truth than any single row.
 
 Pseudonymization proposals are unchanged. CSV files are read with ISO dates parsed as dates.
 
@@ -87,7 +103,7 @@ The other categories:
 | age | `microaggregate` groups of 5 | decades | five-year bands | decades |
 | gender | `keep` | `keep` | `keep` | `keep` |
 | geo_coordinate | Gaussian noise about 1 km | 1 decimal | 2 decimals | 1 decimal |
-| income | `rank_swap` within 5% | quintiles | `microaggregate` groups of 5 | quintiles |
+| income | `rank_swap` within 5% | quintiles | Gaussian noise, a tenth of the spread | quintiles |
 | health, special category | `keep` | `randomized_response` p = 0.75 | `keep` | `randomized_response` p = 0.75 |
 | nationality | `suppress_rare` below 5 | below 20 | below 5 | below 20 |
 | marital status | `keep` | `keep` | `keep` | `keep` |
@@ -128,7 +144,7 @@ The checks follow the three criteria of the EDPB Guidelines 02/2026 on anonymisa
 | Criterion | Check |
 |---|---|
 | No record isolation | Every quasi-identifier combination is shared by at least `k_target` rows (default 5). No row is unique across its discrete released columns, meaning those with at most 50 distinct values, excluding sensitive attributes. No column with at least 20 rows and 90% distinct values is released unchanged, since such a column is a fingerprint. A text column that a technique does not replace (such as `partial_mask`, or `redact_entities` on JSON) counts the same way. An untreated text, integer or whole-number float column (at least 99% of present values whole) outside the plan's lists, with at least 20 distinct values that group rows, is reported too, however many rows each value has: statistics cannot tell an account or card key from a product code, and anyone who knows their own value finds their rows. Pairs of such columns (the 10 with the most distinct values) are checked too: a pair with at least 100 distinct joint values and at most 10 rows on the typical pair is reported as a key that works only together. Replace the column (`scramble_categories` gives fresh codes that keep the grouping) or list it in the plan |
-| No linkage | No action uses a linking technique. For noise and perturbation columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw |
+| No linkage | No action uses a linking technique. For noise, perturbation and `round_numeric` columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw. A treated number also fails when at least half of its values stay within 1% of the original on their own row, whatever the technique. In a column that varies little, such as body temperature, the distance must also be under 5% of the standard deviation, since everyone there is within 1% of everyone else. For `bin_numeric`, both ends of the band must be that close. Values that at least `k_target` people share do not count: people are counted by `entity_column`, and without one every value counts, since repeats may be one person's rows. Neither do quasi-identifiers, which k-anonymity covers, or `shuffle` and `randomized_response` |
 | No inference | Within each quasi-identifier group, every sensitive attribute takes at least `l_target` distinct values (default 2). When the plan sets `t_target`, no group's distribution of a sensitive attribute may be farther than that from the whole table's (earth mover's distance). Under anonymization, no group may let an attacker guess a sensitive value with high confidence: one value with a share of at least `inference_confidence` (default 0.9) in the group and at least `inference_gain` (default 0.3) above its share in the whole table (see [Skewed groups](#skewed-groups)). A sensitive column released entirely blank is skipped. A numeric sensitive column still in its original units must not let a segment's dominant contributor be read off (dominance and p% rules, see [business-confidentiality.md](business-confidentiality.md)) |
 
 | Level | Meaning |
@@ -510,10 +526,13 @@ anonymization throwaway key from the mix. The library reads no environment varia
 ## What keyed noise cannot hide
 
 Noise is computed from the secret key, the seed and the row key, so whoever can recompute it
-can subtract it. These limits are not reported per release:
+can subtract it. Neither the seed nor the key is written to the released table, the plan or the
+report. Without a secret key and a seed, every run draws a fresh random key. Only the first limit
+below is reported per release:
 
 - **A seed without a secret key is public.** Anyone who knows or guesses the seed recomputes
-  the noise and gets the original values back exactly. A small seed is found by trying each
+  the noise and gets the original values back exactly, so a noisy or perturbed column drawn that
+  way is `at_risk`. A small seed is found by trying each
   one against a single known record. Releases meant to protect values need a random secret
   key, such as `secrets.token_hex(32)`, kept apart from the release.
 - **A guessable key is no key.** A key built from a word, a date or a project name falls to
