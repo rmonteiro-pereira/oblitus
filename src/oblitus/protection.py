@@ -52,6 +52,9 @@ _LINKAGE_TOLERANCE = 1e-9
 
 _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 
+# Shuffling gives each row the value of another, so a line no longer says anything about itself.
+_TECHNIQUES_THAT_MOVE_VALUES = {"shuffle"}
+
 # Share of a direct identifier's cells that may coincide with the original by chance,
 # such as a random fake email that happens to exist.
 _SURVIVING_LIMIT = 0.01
@@ -159,7 +162,7 @@ def assess_protection(
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
-        + _recognisable_statement(plan)
+        + _recognisable_statement(plan, techniques, original, released)
     )
 
     if untreated:
@@ -517,15 +520,46 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
     ]
 
 
-def _recognisable_statement(plan: AnonymizationPlan) -> list[str]:
-    # The secret factor cancels from every ratio, and no measure of one release can show what an
+def _recognisable_statement(
+    plan: AnonymizationPlan,
+    techniques: Mapping[str, Technique],
+    original: pd.DataFrame,
+    released: pd.DataFrame,
+) -> list[str]:
+    # A secret factor cancels from every ratio, and no measure of one release can show what an
     # outsider holds, so this applies to every statement, whatever its noise.
-    if plan.statement_totals is None:
-        return []
+    if plan.statement_totals is not None:
+        amounts = [plan.statement_totals.amount]
+    elif _public_columns_name_each_row(plan, released):
+        amounts = _values_kept_on_their_line(plan, techniques, original)
+    else:
+        amounts = []
     return [
-        f"{plan.statement_totals.amount}: the proportions between lines can reveal the company "
-        "to someone who holds another of its statements; publish fewer lines, or synthetic "
-        "statements"
+        f"{amount}: the proportions between lines can reveal the company to someone who holds "
+        "another of its statements; publish fewer lines, or synthetic statements"
+        for amount in amounts
+    ]
+
+
+def _public_columns_name_each_row(plan: AnonymizationPlan, released: pd.DataFrame) -> bool:
+    """Whether the public columns say which line each row is, as a chart of accounts does."""
+    public = [column for column in plan.structure_columns if column in released.columns]
+    return len(released) > 1 and bool(public) and not released.duplicated(subset=public).any()
+
+
+def _values_kept_on_their_line(
+    plan: AnonymizationPlan, techniques: Mapping[str, Technique], original: pd.DataFrame
+) -> list[str]:
+    """Numeric columns whose released value still follows the value of the same row."""
+    return [
+        action.column
+        for action in plan.actions
+        if pd.api.types.is_numeric_dtype(original[action.column])
+        and action.technique not in _TECHNIQUES_THAT_MOVE_VALUES
+        and (
+            techniques[action.technique].family in _PERTURBING_FAMILIES
+            or action.technique == "normalize"
+        )
     ]
 
 

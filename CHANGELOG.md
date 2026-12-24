@@ -18,7 +18,8 @@
   and what it gives away.
 - A release made with `statement_totals` is never labelled `anonymized`, because the proportions
   between its lines can reveal the company. It is `at_risk` with that reason, and `oblitus apply`
-  still writes it and exits with code 3.
+  still writes it and exits with code 3. The same holds for a numeric column under noise, a
+  perturbation other than `shuffle` or `normalize` when the public columns name each row.
 
 ## 1.1.1
 
