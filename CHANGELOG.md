@@ -6,7 +6,7 @@
   totals recomputed from the released amounts. Plans can declare public structure, and
   reports show how much line shares and size ranks changed. Every complete statement is
   checked for recovery from one known line, including signed values, zeros and amounts within
-  half a monetary unit. Recovering at least half the other lines prevents an `anonymized` verdict;
+  half a monetary unit. Recovering at least half the other lines is reported as a problem;
   reports include the worst recovered share and flagged statement count. `relative_scale`
   must be at least `0.001`. Edited plans execute their validated, normalized copy,
   which is also returned as `result.plan` instead of the caller's mutable object. `oblitus apply`
@@ -16,9 +16,9 @@
   report lists `diversity_quasi_identifiers`.
 - `benchmarks/statement_tradeoff.py` measures what a released income statement is still good for
   and what it gives away.
-- A statement is no longer labelled `anonymized` when the proportions between its lines still name
-  the company, or when that cannot be measured because there are fewer than 20 statements. Such a
-  release is `at_risk`, and `oblitus apply` still writes it and exits with code 3.
+- A release made with `statement_totals` is never labelled `anonymized`, because the proportions
+  between its lines can reveal the company. It is `at_risk` with that reason, and `oblitus apply`
+  still writes it and exits with code 3.
 
 ## 1.1.1
 

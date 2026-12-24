@@ -10,7 +10,6 @@ import narwhals as nw
 
 from oblitus.engines import add_keyed_uniforms, collect
 from oblitus.errors import PlanError
-from oblitus.evaluation.statement_recognition import recognised_statements
 from oblitus.evaluation.statement_utility import StatementUtility, measure_statement_utility
 from oblitus.plan import StatementTotals
 from oblitus.statement_proportionality import known_line_recovery
@@ -60,11 +59,7 @@ def release_statement(
     hierarchy = _read_hierarchy(table, spec)
     if not hierarchy.lines:
         table.replace(spec.amount, as_number(spec.amount))
-        return StatementUtility(
-            worst_known_line_recovered_share=0.0,
-            flagged_statements=0,
-            recognised_statements_share=0.0,
-        )
+        return StatementUtility(worst_known_line_recovered_share=0.0, flagged_statements=0)
     # Check equality at the released precision so a decimal and its float cannot match on disk.
     original = {key: float(line.amount) for key, line in hierarchy.lines.items()}
     original_amounts = set(original.values())
@@ -91,23 +86,9 @@ def release_statement(
                 measure_statement_utility(original, values, hierarchy.roots, groups),
                 worst_known_line_recovered_share=recovery,
                 flagged_statements=flagged,
-                recognised_statements_share=_recognised_by_leaves(hierarchy, original, values),
             )
     raise PlanError(
         f"{spec.amount}: could not draw finite statement amounts different from all original values"
-    )
-
-
-def _recognised_by_leaves(
-    hierarchy: _Hierarchy, original: dict[Any, float], released: dict[Any, float]
-) -> float | None:
-    """Compare leaves only: totals repeat what their children already say."""
-    leaves = {key: line for key, line in hierarchy.lines.items() if key not in hierarchy.children}
-    return recognised_statements(
-        original,
-        released,
-        {key: line.code for key, line in leaves.items()},
-        {key: line.group for key, line in leaves.items()},
     )
 
 

@@ -544,35 +544,33 @@ and still let someone who knows their own records follow those records:
   (requires the `ner` extra). Review the result for missed names, supplier names and other
   identifying details, and replace them with generic account labels before applying the
   statement plan.
-- **Statement amounts recoverable from one known line.** Every complete statement is
-  checked before sampling. The check tries each nonzero known line with a nonzero release,
-  divides out its ratio and counts the other signed amounts recovered within 1% or within
-  half their monetary unit. The unit uses the original decimal precision, never finer than
-  cents; integers use unit 1. A total with a single child equals it
-  apart from its sign, so a known line also recovers the lines such links make equal to it,
-  even when its amount is zero. If the worst known line recovers at least half the other
-  lines in any statement, the release cannot be `anonymized`. A total and its only matching leaf always
-  trigger this rule. Increase `relative_scale` or `absolute_scale`, or reconsider whether
-  releasing that statement is appropriate. The statement report includes
-  `worst_known_line_recovered_share` and `flagged_statements`, without original amounts or
-  ratios. A single ratio outlier does not hide recovery of other lines.
-- **Ratios and outside amounts can reveal scale.** The secret scale cancels from ratios.
-  Someone who knows a true line amount can divide it by that line's released share to estimate
-  a true total. Public bounds on the scale also constrain the likely original total, and
-  repeated releases on the same public chart give an attacker more information.
-  The nearest-value check uses absolute values in the original and released units. A verdict
-  of `anonymized` says this check and the other built-in checks passed. Review outside knowledge
-  and earlier releases before sharing the ledger. Keep the comparison report for internal
-  review because it compares the release with confidential original amounts.
+- **Statement amounts recoverable from one known line.** Every complete statement is checked before
+  sampling. The check tries each nonzero known line with a nonzero release, divides out its ratio
+  and counts the other signed amounts recovered within 1% or within half their monetary unit. The
+  unit uses the original decimal precision, never finer than cents; integers use unit 1. A total
+  with a single child equals it apart from its sign, so a known line also recovers the lines such
+  links make equal to it, even when its amount is zero. If the worst known line recovers at least
+  half the other lines in any statement, the report lists it as a separate problem. A total and its
+  only matching leaf always trigger this rule. Increase `relative_scale` or `absolute_scale`, or
+  reconsider whether releasing that statement is appropriate. The statement report includes
+  `worst_known_line_recovered_share` and `flagged_statements`, without original amounts or ratios.
+  A single ratio outlier does not hide recovery of other lines.
+- **Ratios and outside amounts can reveal scale.** The secret scale cancels from ratios. Someone
+  who knows a true line amount can divide it by that line's released share to estimate a true
+  total. Public bounds on the scale also constrain the likely original total, and repeated releases
+  on the same public chart give an attacker more information. The nearest-value check uses absolute
+  values in the original and released units. Review outside knowledge and earlier releases before
+  sharing the ledger. Keep the comparison report for internal review because it compares the
+  release with confidential original amounts.
 - **The proportions between accounts can name the company.** The secret scale hides the size of a
   statement, not its shape. Someone holding last year's statements of the candidate companies can
-  look for the one with the same proportions. The check matches each released statement to the
-  originals by the proportions of its leaves, using at most 1,000 evenly spaced statements. More
-  than 10% matched to their own original prevents an `anonymized` level. Fewer than 20 statements
-  with the same lines cannot be measured, so a statement released alone is never `anonymized`.
-  The report includes `recognised_statements_share`. The default `relative_scale` stays at `0.5`,
-  because no strength in the measured range solves this: with 60 invented companies, `1.0` still
-  leaves 91% recognisable when their proportions differ a lot and 26% when they are similar.
+  look for the one with the same proportions. For this reason a release made with
+  `statement_totals` is never labelled `anonymized`: it is `at_risk` at any noise strength, with
+  this reason in the report. In `benchmarks/statement_tradeoff.py`, with 60 invented companies of
+  40 accounts each, the default `relative_scale` of `0.5` leaves 100% of them recognisable when
+  their proportions differ a lot and 77% when they are similar. A statement treated only with a
+  column technique, such as `multiplicative_noise`, has the same limit and does not get this
+  warning, because the plan does not say that the column is a statement.
   See [use against disclosure](techniques.md#use-against-disclosure).
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer

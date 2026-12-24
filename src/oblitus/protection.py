@@ -36,7 +36,6 @@ from oblitus.evaluation.disclosure import joint_linkage_rate, linkage_rate
 from oblitus.evaluation.dominance import dominant_segments, keeps_original_units
 from oblitus.evaluation.inference import confident_inferences
 from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
-from oblitus.evaluation.statement_recognition import MINIMUM_CANDIDATES
 from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
@@ -56,9 +55,6 @@ _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 # Share of a direct identifier's cells that may coincide with the original by chance,
 # such as a random fake email that happens to exist.
 _SURVIVING_LIMIT = 0.01
-
-# Guessing among the fewest statements the recognition check accepts, 20, is right 5% of the time.
-_RECOGNISED_STATEMENTS_LIMIT = 0.1
 
 _CAVEATS = (
     "Columns the detector did not flag were not treated; review the scan.",
@@ -163,6 +159,7 @@ def assess_protection(
         + _jointly_relinkable_columns(plan, techniques, original, released)
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
+        + _recognisable_statement(plan)
     )
 
     if untreated:
@@ -520,6 +517,18 @@ def _independent_draws(plan: AnonymizationPlan) -> list[str]:
     ]
 
 
+def _recognisable_statement(plan: AnonymizationPlan) -> list[str]:
+    # The secret factor cancels from every ratio, and no measure of one release can show what an
+    # outsider holds, so this applies to every statement, whatever its noise.
+    if plan.statement_totals is None:
+        return []
+    return [
+        f"{plan.statement_totals.amount}: the proportions between lines can reveal the company "
+        "to someone who holds another of its statements; publish fewer lines, or synthetic "
+        "statements"
+    ]
+
+
 def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | None) -> list[str]:
     if plan.statement_totals is None:
         return []
@@ -529,30 +538,11 @@ def _statement_problems(plan: AnonymizationPlan, statement: StatementUtility | N
         or statement.worst_known_line_recovered_share is None
     ):
         return [f"{plan.statement_totals.amount}: recovery from a known line was not measured"]
-    problems = _recognition_problems(plan.statement_totals.amount, statement)
     if not statement.flagged_statements:
-        return problems
+        return []
     return [
-        *problems,
         f"{plan.statement_totals.amount}: in {statement.flagged_statements} statement(s) "
         "one true line can recover at least half the other lines within 1% or half a "
         f"monetary unit: worst recovered share {statement.worst_known_line_recovered_share:.1%}; "
-        "raise relative_scale or absolute_scale",
-    ]
-
-
-def _recognition_problems(amount: str, statement: StatementUtility) -> list[str]:
-    share = statement.recognised_statements_share
-    if share is None:
-        return [
-            f"{amount}: whether the proportions between lines name the company was not measured, "
-            f"because that takes at least {MINIMUM_CANDIDATES} statements with the same lines; "
-            "someone who holds another year's statement may recognise it"
-        ]
-    if share <= _RECOGNISED_STATEMENTS_LIMIT:
-        return []
-    return [
-        f"{amount}: the proportions between lines alone match {share:.0%} of the released "
-        "statements to their originals; publish fewer lines, raise relative_scale or "
-        "release synthetic statements"
+        "raise relative_scale or absolute_scale"
     ]

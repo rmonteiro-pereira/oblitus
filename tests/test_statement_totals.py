@@ -30,7 +30,7 @@ def _anonymizer() -> Anonymizer:
     return Anonymizer(seed=4, throwaway_key_source=lambda: _TEST_KEY)
 
 
-def test_a_statement_alone_is_at_risk_only_for_the_recognition_that_cannot_be_measured(
+def test_a_noisy_statement_with_public_structure_is_at_risk_only_for_its_proportions(
     income_statement, statement_plan
 ):
     anonymizer = _anonymizer()
@@ -42,7 +42,7 @@ def test_a_statement_alone_is_at_risk_only_for_the_recognition_that_cannot_be_me
     result = anonymizer.apply(income_statement, statement_plan)
     assert result.protection.level is ProtectionLevel.AT_RISK
     [problem] = result.protection.problems
-    assert "proportions between lines name the company was not measured" in problem
+    assert "proportions between lines can reveal the company" in problem
     public = list(statement_plan.structure_columns)
     pd.testing.assert_frame_equal(
         result.data.set_index("line").sort_index()[public[1:]],
@@ -263,7 +263,6 @@ def test_statement_utility_compares_released_shares_and_absolute_size_ranks():
         "size_rank_correlation": 1.0,
         "worst_known_line_recovered_share": None,
         "flagged_statements": None,
-        "recognised_statements_share": None,
     }
 
 
@@ -282,7 +281,6 @@ def test_cli_reports_share_movements_and_size_ranks(monkeypatch, tmp_path):
         <= metrics["share_moved_less_than_10_percent"]
     )
     assert -1 <= metrics["size_rank_correlation"] <= 1
-    assert metrics["recognised_statements_share"] is None
     assert result["protection"]["level"] == "at_risk"
     assert result["privacy_after"]["diversity_quasi_identifiers"] == []
 
