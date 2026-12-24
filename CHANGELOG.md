@@ -14,6 +14,9 @@
   all released quasi-identifiers, including joint microaggregation and public structure,
   and blanks only the permitted quasi-identifiers, and the privacy
   report lists `diversity_quasi_identifiers`.
+- `benchmarks/statement_tradeoff.py` measures what a released income statement is still good for
+  and what it gives away. The documentation now says that the proportions between accounts can
+  name the company even when the release is labelled `anonymized`.
 
 ## 1.1.1
 
