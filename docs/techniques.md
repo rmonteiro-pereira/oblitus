@@ -128,6 +128,31 @@ averaged over statements by line count. Statistics with no comparable lines are 
 `worst_known_line_recovered_share` is the largest share of a statement's other lines that one
 known line recovers, and `flagged_statements` counts the statements where it is at least half.
 
+### Use against disclosure
+
+`uv run python -m benchmarks.statement_tradeoff` releases invented statements at several
+strengths and measures both sides. With 60 companies, 40 accounts each, and accounts that changed
+by about 15% since last year:
+
+| `relative_scale` | Operating margin moved (median) | Profit or loss kept its side | Company recognised from its accounts | Company recognised from the four section totals | Other amounts within 10%, knowing five |
+|---|---|---|---|---|---|
+| 0.05 | 1.2 pp | 99% | 100% | 75% | 92% |
+| 0.1 | 2.4 pp | 97% | 100% | 68% | 63% |
+| 0.3 | 6.7 pp | 86% | 100% | 34% | 23% |
+| 0.5 | 12.0 pp | 79% | 100% | 18% | 14% |
+| 1.0 | 24.8 pp | 70% | 91% | 9% | 7% |
+
+- **No strength is good at both.** Noise that keeps the margin useful leaves the company
+  recognisable to someone who holds last year's statements. At the default, one statement in five
+  changes from profit to loss or back.
+- **Publish fewer lines.** Dropping the accounts and keeping the section totals leaves the margin
+  as it is in the table and makes the company much harder to recognise.
+- **For a demonstration, prefer invented statements.** Use [synthetic data](synthesis.md) when
+  the reader needs a plausible statement rather than facts about a real company.
+
+Guessing recognises 2% of 60 companies. The amounts are invented, so the table shows how the
+measures move, not the risk of a real release.
+
 ## One-way or reversible
 
 - **One-way** (`redact`, `keyed_hash`, `argon2_hash`, `bcrypt_hash`, `surrogate`, ...):

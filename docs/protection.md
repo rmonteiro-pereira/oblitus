@@ -564,6 +564,12 @@ and still let someone who knows their own records follow those records:
   of `anonymized` says this check and the other built-in checks passed. Review outside knowledge
   and earlier releases before sharing the ledger. Keep the comparison report for internal
   review because it compares the release with confidential original amounts.
+- **The proportions between accounts can name the company.** The secret scale hides the size of a
+  statement, not its shape. Someone holding last year's statements of the candidate companies can
+  look for the one with the same proportions, and no check looks for this. In
+  `benchmarks/statement_tradeoff.py`, with 60 invented companies of 40 accounts each, the default
+  `relative_scale` of `0.5` is labelled `anonymized` and every company is still recognised.
+  See [use against disclosure](techniques.md#use-against-disclosure).
 - **Small keys and combinations.** The report flags an untreated text or whole-number column
   with at least 20 distinct values that group rows, and pairs of such columns. A key with fewer
   values, a key made of three or more columns, a pair of columns that each have fewer than 20
