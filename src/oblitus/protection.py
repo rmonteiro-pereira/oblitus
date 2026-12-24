@@ -509,9 +509,8 @@ def _shared_by_many(
     plan: AnonymizationPlan, original: pd.DataFrame, values: pd.Series
 ) -> pd.Series:
     """Which rows hold a value that enough different people have, so it points at nobody."""
-    if plan.entity_column is None and values.nunique() > DISCRETE_LIMIT:
-        # Without an entity column, repeats may be one person's monthly rows. Only a column with
-        # few distinct values, such as an age, is common enough to be sure.
+    if plan.entity_column is None:
+        # Without an entity column, repeats may be one person's monthly rows.
         return pd.Series(False, index=values.index)
     people = _contributors(plan, original).groupby(values).nunique()
     return values.map(people) >= plan.k_target

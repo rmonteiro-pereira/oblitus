@@ -69,10 +69,14 @@ def test_salaries_stored_as_text_are_compared_too():
     assert _treat(people, "top_bottom_code").level is ProtectionLevel.AT_RISK
 
 
-def test_monthly_rows_of_one_person_do_not_make_a_salary_common():
-    monthly = pd.DataFrame({"salary": np.repeat(_salaries().to_numpy(), 12)})
-    problems = _treat(monthly, "top_bottom_code").problems
-    assert any("98% of the values are still within 1%" in problem for problem in problems)
+@pytest.mark.parametrize("people", [45, 2_000])
+@pytest.mark.parametrize(
+    ("technique", "params"), [("top_bottom_code", {}), ("round_numeric", {"base": 1})]
+)
+def test_monthly_rows_of_one_person_do_not_make_a_salary_common(people, technique, params):
+    monthly = pd.DataFrame({"salary": np.repeat(_salaries().to_numpy()[:people], 12)})
+    problems = _treat(monthly, technique, **params).problems
+    assert any("of the values are still within 1%" in problem for problem in problems)
 
 
 def test_noise_from_a_seed_alone_is_not_anonymized():
@@ -82,7 +86,7 @@ def test_noise_from_a_seed_alone_is_not_anonymized():
     assert "anyone who guesses the seed can undo it" in protection.problems[0]
 
 
-def _treat_ages(people: pd.DataFrame, entity_column: str | None = None) -> list[str]:
+def _treat_ages(people: pd.DataFrame, entity_column: str) -> list[str]:
     action = ColumnAction(column="age", technique="top_bottom_code")
     plan = AnonymizationPlan(fidelity="statistical", actions=[action], entity_column=entity_column)
     problems = Anonymizer(seed=1).apply(people, plan).protection.problems
@@ -91,7 +95,8 @@ def _treat_ages(people: pd.DataFrame, entity_column: str | None = None) -> list[
 
 def test_a_value_many_people_share_does_not_count_as_readable():
     ages = np.repeat(np.arange(20, 60), 50)
-    assert _treat_ages(pd.DataFrame({"age": ages})) == []
+    people = pd.DataFrame({"person": np.arange(len(ages)), "age": ages})
+    assert _treat_ages(people, entity_column="person") == []
 
 
 def test_a_value_one_person_repeats_still_counts_as_readable():
