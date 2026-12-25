@@ -51,7 +51,13 @@ class TreatedNumber:
 def treated_numbers(plan: AnonymizationPlan) -> list[TreatedNumber]:
     """The columns to check, whether an action or a joint microaggregation treats them."""
     by_action = [
-        TreatedNumber(action.column, action.technique, action.params.get("by") is not None)
+        TreatedNumber(
+            action.column,
+            action.technique,
+            # Noise shared by another column's groups still cancels in a person's average.
+            shares_noise=plan.entity_column is not None
+            and action.params.get("by") == plan.entity_column,
+        )
         for action in plan.actions
         if action.technique not in _TECHNIQUES_WITHOUT_A_CLOSE_VALUE
     ]
