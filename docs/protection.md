@@ -556,7 +556,8 @@ taken by their middles, comes within 1% of the true one:
 
 - **The label.** With an `entity_column`, a column is `at_risk` when at least half of the people
   can be read this way. From 10% up to that it keeps its label, and `apply` prints a warning with
-  the measured share. Without an `entity_column`, `apply` warns that this was not checked.
+  the measured share, except under noise with `by` set to that column, whose share does not grow
+  with more rows. Without an `entity_column`, `apply` warns that this was not checked.
   `round_numeric` to 1,000 is `at_risk` here for another reason: it leaves a few top salaries alone
   on their step.
 - **What survives.** Prefer `gaussian_noise` with `by`, or a few wide bands. With `by`, half of the

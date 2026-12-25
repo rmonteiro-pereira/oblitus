@@ -92,6 +92,14 @@ def test_noise_per_row_below_the_limit_warns_with_the_measured_share():
     assert warning in result.describe()
 
 
+def test_noise_shared_by_another_column_still_warns():
+    table = _payroll(12).assign(row=lambda rows: np.arange(len(rows)).astype(str))
+    plan = _plan(by="row")
+    plan.actions.append(ColumnAction(column="row", technique="suppress"))
+    result = Anonymizer(secret_key=KEY).apply(table, plan)
+    assert "warning: salary: people have several rows" in result.describe()
+
+
 def test_one_row_per_person_needs_no_warning():
     result = Anonymizer(secret_key=KEY).apply(_payroll(1), _plan())
     assert "warning:" not in result.describe()
