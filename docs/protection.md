@@ -81,8 +81,10 @@ cell gives the typical change and, in brackets, the change that 95% of cases sta
 | One person's value | 5.11% (23.96%) | 0.40% (1.16%) |
 
 A group's total changes by the same percentage as its mean. With three significant figures, 99%
-or more of the salaries stayed within 1% of the original; with this noise, 12% did. Noise is drawn
-per row, so the mean of one person's many rows comes closer to the truth than any single row.
+or more of the salaries stayed within 1% of the original; with this noise, 12% did.
+
+When the plan has an entity column, `propose` also sets `by`, so that averaging one person's rows
+does not remove the noise; see [Averaging one person's rows](#averaging-one-persons-rows).
 
 Pseudonymization proposals are unchanged. CSV files are read with ISO dates parsed as dates.
 
@@ -144,7 +146,7 @@ The checks follow the three criteria of the EDPB Guidelines 02/2026 on anonymisa
 | Criterion | Check |
 |---|---|
 | No record isolation | Every quasi-identifier combination is shared by at least `k_target` rows (default 5). No row is unique across its discrete released columns, meaning those with at most 50 distinct values, excluding sensitive attributes. No column with at least 20 rows and 90% distinct values is released unchanged, since such a column is a fingerprint. A text column that a technique does not replace (such as `partial_mask`, or `redact_entities` on JSON) counts the same way. An untreated text, integer or whole-number float column (at least 99% of present values whole) outside the plan's lists, with at least 20 distinct values that group rows, is reported too, however many rows each value has: statistics cannot tell an account or card key from a product code, and anyone who knows their own value finds their rows. Pairs of such columns (the 10 with the most distinct values) are checked too: a pair with at least 100 distinct joint values and at most 10 rows on the typical pair is reported as a key that works only together. Replace the column (`scramble_categories` gives fresh codes that keep the grouping) or list it in the plan |
-| No linkage | No action uses a linking technique. For noise, perturbation and `round_numeric` columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw. A treated number also fails when at least half of its values stay within 1% of the original on their own row, whatever the technique. In a column that varies little, such as body temperature, the distance must also be under 5% of the standard deviation, since everyone there is within 1% of everyone else. For `bin_numeric`, both ends of the band must be that close. Values that at least `k_target` people share do not count: people are counted by `entity_column`, and without one every value counts, since repeats may be one person's rows. Neither do quasi-identifiers, which k-anonymity covers, or `shuffle` and `randomized_response` |
+| No linkage | No action uses a linking technique. For noise, perturbation and `round_numeric` columns, nearest-value matching re-links at most 1 record in `k_target`: no better odds than k-anonymity already accepts. The same limit applies to all perturbed numeric columns taken together, matching each released vector to its nearest original vector on standardized columns. `randomized_response` on a plan with an `entity_column` needs `by`, so a person's rows share one draw. A treated number also fails when at least half of its values stay within 1% of the original on their own row, whatever the technique. In a column that varies little, such as body temperature, the distance must also be under 5% of the standard deviation, since everyone there is within 1% of everyone else. For `bin_numeric`, both ends of the band must be that close. Values that at least `k_target` people share do not count: people are counted by `entity_column`, and without one every value counts, since repeats may be one person's rows. Neither do quasi-identifiers, which k-anonymity covers, or `shuffle` and `randomized_response`. The same limit applies to [each person's average over their rows](#averaging-one-persons-rows), when the plan has an `entity_column`; people with many rows are also judged apart from those with few. Without an `entity_column`, a release with such numbers carries a warning that this was not checked |
 | No inference | Within each quasi-identifier group, every sensitive attribute takes at least `l_target` distinct values (default 2). When the plan sets `t_target`, no group's distribution of a sensitive attribute may be farther than that from the whole table's (earth mover's distance). Under anonymization, no group may let an attacker guess a sensitive value with high confidence: one value with a share of at least `inference_confidence` (default 0.9) in the group and at least `inference_gain` (default 0.3) above its share in the whole table (see [Skewed groups](#skewed-groups)). A sensitive column released entirely blank is skipped. A numeric sensitive column still in its original units must not let a segment's dominant contributor be read off (dominance and p% rules, see [business-confidentiality.md](business-confidentiality.md)) |
 
 | Level | Meaning |
@@ -522,6 +524,50 @@ never fetches it unless asked.
 
 In Python, `Anonymizer(throwaway_key_source=lambda: generate_key(sources).key)` draws the
 anonymization throwaway key from the mix. The library reads no environment variables.
+
+## Averaging one person's rows
+
+When a person has several rows, a reader can average them, and errors that differ from row to row
+cancel. `uv run python -m benchmarks.person_averages` measures this on 2,000 invented people whose
+salary varies about 5% from month to month. Each share is the part of them whose average, bands
+taken by their middles, comes within 1% of the true one:
+
+| Technique | 12 months | Label | 60 months | Label |
+|---|---|---|---|---|
+| `gaussian_noise` | 38% | anonymized, with a warning | 66% | at_risk |
+| `gaussian_noise`, by=person | 15% | anonymized | 17% | anonymized |
+| `multiplicative_noise` | 27% | anonymized, with a warning | 56% | at_risk |
+| `laplace_noise`, lower=0, upper=20000 | 1% | anonymized | 1% | anonymized |
+| `round_numeric`, base=100 | 97% | at_risk | 99% | at_risk |
+| `round_numeric`, base=500 | 46% | anonymized, with a warning | 59% | at_risk |
+| `round_numeric`, base=1000 | 19% | at_risk | 23% | at_risk |
+| `bin_numeric`, width=200 | 85% | at_risk | 95% | at_risk |
+| `bin_numeric`, width=500 | 47% | anonymized, with a warning | 60% | at_risk |
+| `bin_numeric`, bins=20 | 63% | at_risk | 76% | at_risk |
+| `bin_numeric`, bins=5 | 6% | anonymized | 7% | anonymized |
+| `microaggregate`, group_size=5 | 100% | at_risk | 100% | at_risk |
+| `microaggregate`, group_size=500 | 89% | at_risk | 99% | at_risk |
+| `joint_microaggregation`, group_size=5 | 96% | at_risk | 97% | at_risk |
+| `top_bottom_code` | 98% | at_risk | 98% | at_risk |
+| `top_bottom_code`, lower_quantile=0.1, upper_quantile=0.9 | 79% | at_risk | 78% | at_risk |
+| `rank_swap`, max_distance_percent=5.0 | 67% | at_risk | 87% | at_risk |
+| `rank_swap`, max_distance_percent=20.0 | 21% | anonymized, with a warning | 39% | anonymized, with a warning |
+| `shuffle` | 1% | anonymized | 1% | anonymized |
+
+- **The label.** With an `entity_column`, a column is `at_risk` when at least half of the people
+  can be read this way. From 10% up to that it keeps its label, and `apply` prints a warning with
+  the measured share. Without an `entity_column`, `apply` warns that this was not checked.
+  `round_numeric` to 1,000 is `at_risk` here for another reason: it leaves a few top salaries alone
+  on their step.
+- **What survives.** Prefer `gaussian_noise` with `by`, or a few wide bands. With `by`, half of the
+  noise's variance is drawn once per person and half per row. `laplace_noise` survives because its
+  noise here is several times the salaries. `shuffle` gives each row someone else's value.
+- **What is left out.** `normalize` returns another unit, so there is no amount to compare.
+- **Known rows help a reader.** Under noise with `by`, someone who already knows one of a person's
+  true rows brings the share to 24% (12 months) and 23% (60), and someone who knows six, to 51% and
+  41%. The label does not cover that reader.
+- **Small groups.** People with many rows are judged apart from those with few, but a group of fewer
+  than 20 is not.
 
 ## What keyed noise cannot hide
 

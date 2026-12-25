@@ -116,6 +116,7 @@ def _generalizing_action(plan: AnonymizationPlan, column: str, dtype: Any) -> Co
     return ColumnAction(
         column=column,
         technique="gaussian_noise",
+        params={} if plan.entity_column is None else {"by": plan.entity_column},
         reason="distinct in nearly every row: noise of a tenth of the column's spread",
     )
 

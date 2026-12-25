@@ -267,8 +267,11 @@ def _action_for(
     params = dict(rule.params)
     if rule.technique == "scramble_categories" and protection is Protection.PSEUDONYMIZATION:
         params["keyed"] = True
-    if rule.technique in _PER_ENTITY_DRAW and entity_column is not None:
-        # One draw per person; separate draws per row average out across a person's rows.
+    per_entity = rule.technique in _PER_ENTITY_DRAW or (
+        rule.technique == "gaussian_noise" and protection is Protection.ANONYMIZATION
+    )
+    if per_entity and entity_column is not None:
+        # Separate draws per row alone average out across a person's rows.
         params["by"] = entity_column
     if rule.technique == "scramble_categories" and "min_entities" in params:
         _count_entities_or_drop(params, entity_column)

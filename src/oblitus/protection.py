@@ -24,7 +24,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 import narwhals as nw
-import numpy as np
 import pandas as pd
 
 from oblitus.detection.named_entities import NamedEntityBackend, load_named_entity_backend
@@ -40,6 +39,12 @@ from oblitus.evaluation.privacy import GROUP_SIZE, group_sizes
 from oblitus.evaluation.statement_utility import StatementUtility
 from oblitus.identifying_columns import entity_key_columns, fingerprint_columns
 from oblitus.plan import AnonymizationPlan, ColumnAction, Protection
+from oblitus.readable_values import (
+    NUMBER_KINDS,
+    averaging_warnings,
+    readable_columns,
+    treated_numbers,
+)
 from oblitus.techniques import Technique, TechniqueFamily
 from oblitus.techniques.rescaling import SHAPE_KEEPING_METHODS
 
@@ -57,8 +62,17 @@ _PERTURBING_FAMILIES = {TechniqueFamily.NOISE, TechniqueFamily.PERTURBATION}
 _TECHNIQUES_THAT_MOVE_VALUES = {"shuffle"}
 _TECHNIQUES_THAT_KEEP_PROPORTIONS = {"normalize", "round_numeric"}
 
-# Exact decimals are stored as objects, so the storage type alone does not say what is a number.
-_NUMBER_KINDS = {"integer", "floating", "mixed-integer-float", "decimal"}
+# The error these leave differs from row to row, so it cancels in one person's average.
+_TECHNIQUES_WITH_ERRORS_THAT_CANCEL = {
+    "gaussian_noise",
+    "laplace_noise",
+    "multiplicative_noise",
+    "round_numeric",
+    "bin_numeric",
+    "microaggregate",
+    "rank_swap",
+    "joint microaggregation",
+}
 
 # Public columns still name the rows of a table when a few of them repeat a code.
 _REPEATED_ROWS_LIMIT = 0.1
@@ -66,21 +80,6 @@ _REPEATED_ROWS_LIMIT = 0.1
 # Share of a direct identifier's cells that may coincide with the original by chance,
 # such as a random fake email that happens to exist.
 _SURVIVING_LIMIT = 0.01
-
-# A released number this close to its original, in relative terms, is still the original to a
-# reader. The column fails when at least half of its values are.
-_CLOSE_VALUE = 0.01
-
-# In a column that varies little, such as body temperature, everyone is within 1% of everyone
-# else, so there the distance is also held to this share of the column's standard deviation.
-_CLOSE_SHARE_OF_SPREAD = 0.05
-_CLOSE_VALUES_LIMIT = 0.5
-
-# Shuffled values belong to another row, and a randomized response may be a lie by design.
-_TECHNIQUES_WITHOUT_A_CLOSE_VALUE = {"shuffle", "randomized_response"}
-
-# The labels `bin_numeric` writes, such as `[20, 30)`.
-_BAND_LABEL = r"^\[(.+), (.+)[\])]$"
 
 _CAVEATS = (
     "Columns the detector did not flag were not treated; review the scan.",
@@ -145,6 +144,11 @@ def with_added_exposures(
     )
 
 
+def release_warnings(assessment: ProtectionAssessment) -> list[str]:
+    """The caveats about this release, without the ones every anonymized release carries."""
+    return [caveat for caveat in assessment.caveats if caveat not in _CAVEATS]
+
+
 def linking_actions(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:
     """Return a description of every action whose output can be tied back to a person."""
     return [
@@ -159,6 +163,7 @@ def assess_protection(
     techniques: Mapping[str, Technique],
     privacy: PrivacyReport,
     sample: AlignedSample,
+    people: AlignedSample,
     released_table: WorkingFrame,
     statement: StatementUtility | None = None,
     *,
@@ -168,7 +173,8 @@ def assess_protection(
 
     `released_table` is the whole released table, for the checks that count rows.
     `sample` holds the same rows of the original and the released table, for the checks
-    that compare values. `noise_is_public` says the random draws came from a seed alone,
+    that compare values; `people` does too, but with every row of the people it draws, for the
+    checks on one person's average. `noise_is_public` says the random draws came from a seed alone,
     which anyone can try.
     """
     original = sample.original
@@ -186,7 +192,7 @@ def assess_protection(
         + _independent_draws(plan)
         + _relinkable_columns(plan, techniques, original, released)
         + _jointly_relinkable_columns(plan, techniques, original, released)
-        + _barely_changed_columns(plan, original, released)
+        + readable_columns(plan, sample, people)
         + (_removable_noise(plan, techniques) if noise_is_public else [])
         + _magnitude_disclosures(plan, original, released)
         + _statement_problems(plan, statement)
@@ -208,6 +214,7 @@ def assess_protection(
         reached = level is not ProtectionLevel.IDENTIFIABLE
     caveats = list(_CAVEATS) if level is ProtectionLevel.ANONYMIZED else []
     caveats += _rescaling_caveats(plan)
+    caveats += _averaging_caveats(plan, people)
     if plan.statement_totals is not None:
         caveats.append(
             "Public account labels link the same lines across releases. Known real amounts "
@@ -405,6 +412,26 @@ def _rescaling_caveats(plan: AnonymizationPlan) -> list[str]:
     ]
 
 
+def _averaging_caveats(plan: AnonymizationPlan, people: AlignedSample) -> list[str]:
+    if plan.protection is not Protection.ANONYMIZATION:
+        return []
+    if plan.entity_column is not None:
+        return averaging_warnings(plan, people)
+    columns = [
+        treated.column
+        for treated in treated_numbers(plan)
+        if treated.technique in _TECHNIQUES_WITH_ERRORS_THAT_CANCEL
+        and treated.column not in plan.quasi_identifiers
+    ]
+    if not columns:
+        return []
+    return [
+        f"{', '.join(columns)}: the plan names no entity_column, so nobody checked whether "
+        "averaging one person's rows gives back the true value; if a person can have several "
+        "rows, set entity_column and apply again"
+    ]
+
+
 def _isolated_records(plan: AnonymizationPlan, released: WorkingFrame) -> list[str]:
     names = released.collect_schema().names()
     removed = {*plan.direct_identifiers, *plan.sensitive_attributes, *plan.structure_columns}
@@ -465,67 +492,6 @@ def _relinkable_columns(
                 "add noise or generalize"
             )
     return problems
-
-
-def _barely_changed_columns(
-    plan: AnonymizationPlan, original: pd.DataFrame, released: pd.DataFrame
-) -> list[str]:
-    problems = []
-    for action in plan.actions:
-        column = action.column
-        # Rows share a quasi-identifier's value on purpose, and k-anonymity counts how many do.
-        if (
-            action.technique in _TECHNIQUES_WITHOUT_A_CLOSE_VALUE
-            or column in plan.quasi_identifiers
-        ):
-            continue
-        close = _close_value_share(plan, original, column, released[column])
-        if close >= _CLOSE_VALUES_LIMIT:
-            problems.append(
-                f"{column}: after {action.technique}, {close:.0%} of the values are still within "
-                f"{_CLOSE_VALUE:.0%} of the original, so a reader sees them almost exactly; "
-                "use wider bands or coarser rounding"
-            )
-    return problems
-
-
-def _close_value_share(
-    plan: AnonymizationPlan, original: pd.DataFrame, column: str, released: pd.Series
-) -> float:
-    """Share of the present values released almost exactly, not counting ones many people share."""
-    before = pd.to_numeric(original[column], errors="coerce").astype(float)
-    lowest, highest = _released_range(released)
-    present = before.notna() & lowest.notna() & highest.notna()
-    if not present.any():
-        return 0.0
-    farthest = np.maximum((lowest - before).abs(), (highest - before).abs())
-    spread = float(before[present].std(ddof=0))
-    tolerance = np.minimum(_CLOSE_VALUE * before.abs(), _CLOSE_SHARE_OF_SPREAD * spread)
-    close = farthest <= tolerance
-    return float((close & ~_shared_by_many(plan, original, before))[present].mean())
-
-
-def _shared_by_many(
-    plan: AnonymizationPlan, original: pd.DataFrame, values: pd.Series
-) -> pd.Series:
-    """Which rows hold a value that enough different people have, so it points at nobody."""
-    if plan.entity_column is None:
-        # Without an entity column, repeats may be one person's monthly rows.
-        return pd.Series(False, index=values.index)
-    people = _contributors(plan, original).groupby(values).nunique()
-    return values.map(people) >= plan.k_target
-
-
-def _released_range(released: pd.Series) -> tuple[pd.Series, pd.Series]:
-    """The lowest and highest number each released cell can stand for; a band has two ends."""
-    if pd.api.types.infer_dtype(released, skipna=True) in _NUMBER_KINDS:
-        number = pd.to_numeric(released, errors="coerce").astype(float)
-        return number, number
-    ends = released.astype("string").str.extract(_BAND_LABEL)
-    number = pd.to_numeric(released.astype("string"), errors="coerce").astype(float)
-    lowest = pd.to_numeric(ends[0], errors="coerce").astype(float).fillna(number)
-    highest = pd.to_numeric(ends[1], errors="coerce").astype(float).fillna(number)
-    return lowest, highest
 
 
 def _removable_noise(plan: AnonymizationPlan, techniques: Mapping[str, Technique]) -> list[str]:
@@ -667,7 +633,7 @@ def _values_kept_on_their_row(
             techniques[action.technique].family in _PERTURBING_FAMILIES
             or action.technique in _TECHNIQUES_THAT_KEEP_PROPORTIONS
         )
-        and pd.api.types.infer_dtype(original[action.column], skipna=True) in _NUMBER_KINDS
+        and pd.api.types.infer_dtype(original[action.column], skipna=True) in NUMBER_KINDS
     ]
 
 
